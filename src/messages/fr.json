@@ -1,0 +1,30 @@
+{
+  "meta": {
+    "title": "Barber — Rendez-vous",
+    "description": "Réservez votre coupe en ligne, en quelques secondes."
+  },
+  "common": {
+    "appName": "Barber",
+    "book": "Réserver",
+    "cancel": "Annuler",
+    "save": "Enregistrer",
+    "back": "Retour",
+    "loading": "Chargement…",
+    "error": "Une erreur est survenue. Merci de réessayer.",
+    "language": "Langue",
+    "switchToArabic": "العربية",
+    "switchToFrench": "Français"
+  },
+  "home": {
+    "tagline": "Une chaise, un barbier, votre rendez-vous.",
+    "intro": "Choisissez votre coupe, un créneau libre et réservez en moins d'une minute.",
+    "bookCta": "Prendre rendez-vous",
+    "servicesTitle": "Prestations",
+    "hoursTitle": "Horaires",
+    "closed": "Fermé"
+  },
+  "footer": {
+    "contact": "Contact",
+    "privacy": "Confidentialité"
+  }
+}
