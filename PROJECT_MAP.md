@@ -51,7 +51,7 @@ covered by an automated test.
 
 ## [ARCHITECTURE]
 
-Milestone M0 (grows with each milestone):
+Milestone M1:
 
 ```
 src/
@@ -63,16 +63,24 @@ src/
   components/
     locale-switcher.tsx       visible language toggle (cookie persisted by next-intl)
   db/schema.ts                Drizzle SQLite schema
+  domain/
+    bookings.ts               slots, create/cancel/move, overlap rules, phone cap, agenda queries
+    schedule.ts               services/hours/closures CRUD, settings, conflict guards, retention
   i18n/                       next-intl routing, request config, navigation
-  lib/config.ts               typed env config (zod), boot validation
-  lib/db.ts                   SQLite (WAL, busy_timeout), Drizzle, migrations
-  lib/log.ts                  pino async transport, phone masking, error helper
+  lib/
+    config.ts                 typed env config (zod), boot validation
+    db.ts                     SQLite (WAL, busy_timeout), Drizzle, migrations
+    log.ts                    pino async transport, phone masking, error helper
+    phone.ts                  E.164 normalization with shop calling code
+    time.ts                   shop-timezone <-> UTC conversion, DST-safe day boundaries
   instrumentation.ts          boot: config validation + migrations (workers later)
   messages/{fr,ar}.json       translations
   proxy.ts                    next-intl routing + nonce-based CSP
 drizzle/                      generated SQL migrations
-tests/unit/                   vitest domain/unit tests
-tests/setup.ts                deterministic test env
+tests/
+  unit/                       vitest domain/unit tests (time, DST, G1, G2, schedule, bookings)
+  helpers/                    in-memory DB and multi-process booking worker
+  setup.ts                    deterministic test env
 ```
 
 ### Schema
@@ -85,10 +93,16 @@ are listed in [DECISIONS].
 
 - Every active booking is unique on `start_at` (partial unique index on `status = 'confirmed'`),
   so two concurrent requests for one slot cannot both succeed.
-- Overlap checks and the insert happen in one `BEGIN IMMEDIATE` transaction.
-- Booking + reminder rows are created in the same transaction.
-- Shop-local wall times are converted to UTC only at the edges using `SHOP_TIMEZONE`.
+- Overlap checks and the insert happen in one `BEGIN IMMEDIATE` transaction, so two OS processes
+  serialize on the write lock before re-reading availability. Verified by a real two-process test.
+- Busy intervals include the post-cut buffer: `[start, end + buffer]`.
+- Booking + reminder rows are created in the same transaction; one reminder per booking.
+- Shop-local wall times are converted to UTC only at the edges using `SHOP_TIMEZONE`; day
+  boundaries are DST-safe (23/25-hour days tested in Europe/Paris).
+- Hours/closures changes that would strand a booking are rejected with the conflicting list;
+  nothing is auto-cancelled.
 - Secrets come from the environment only; never logged, never committed.
+
 
 ## [ORPHANS & PENDING]
 
@@ -131,3 +145,16 @@ Every default or choice the brief did not state, with the reason.
 10. **npm audit (M0)**: 4 moderate advisories in drizzle-kit's dev-only `@esbuild-kit` → `esbuild`
     chain. No high/critical. `npm audit fix --force` would downgrade drizzle-kit to 0.18 (breaking),
     so it is documented instead. Not shipped in the runtime bundle.
+11. **Barber-created bookings bypass hours, closures, notice, horizon and the phone cap** but never
+    overlap another booking. The brief only exempts notice and horizon; allowing walk-ins outside
+    opening hours is a deliberate manual override, and the overlap rule is absolute.
+12. **Overlap check runs before the slot-offered check** so a race loser gets `slot_taken`, not
+    `invalid_slot`.
+13. **Buffer semantics**: a booking occupies `[start, end]`; conflict if
+    `other.start < end + buffer && other.end + buffer > start`. Consecutive cuts therefore always
+    have the buffer between them in both directions.
+14. **DST wall times**: nonexistent times are skipped; ambiguous fall-back times resolve
+    deterministically to one occurrence. Day boundaries try midnight and fall forward for zones
+    that skip midnight.
+15. **Schedule guards take an injectable `now`** (defaulting to the real clock) so the conflict
+    rules are deterministically testable.

@@ -8,6 +8,7 @@ import { getConfig } from '@/lib/config';
 import { describeError, logger } from '@/lib/log';
 
 export type Db = BetterSQLite3Database<typeof schema>;
+export type DbExecutor = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>;
 export type DbHandle = { sqlite: Database.Database; db: Db };
 
 export function openDb(databasePath: string): DbHandle {
