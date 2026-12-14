@@ -17,3 +17,5 @@ public/qr/
 backups/
 *.log
 .DS_Store
+
+*.tsbuildinfo
