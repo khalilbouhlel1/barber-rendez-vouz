@@ -81,10 +81,12 @@ src/
   db/schema.ts                Drizzle SQLite schema
   domain/
     bookings.ts               slots, create/cancel/move, overlap rules, phone cap, agenda queries
+    calendar.ts               Google service-account JWT, token cache, insert/patch/delete,
+                              exponential backoff, queue processing, failure listing
     schedule.ts               services/hours/closures CRUD, settings, conflict guards, retention
   i18n/                       next-intl routing, request config, navigation
   lib/
-    auth.ts                   sealed admin session + scrypt verification (M3)
+    auth.ts                   sealed admin session + scrypt verification
     config.ts                 typed env config (zod), boot validation
     db.ts                     SQLite (WAL, busy_timeout), Drizzle, migrations
     format.ts                 locale-aware dates/times, Western digits in Arabic
@@ -93,7 +95,9 @@ src/
     rate-limit.ts             fixed-window in-memory limiter
     request.ts                client IP behind the reverse proxy
     time.ts                   shop-timezone <-> UTC conversion, DST-safe day boundaries
-  instrumentation.ts          boot: config validation, migrations, idempotent seed
+    worker.ts                 non-overlapping interval loop with graceful stop
+  instrumentation.ts          runtime split; Edge bundle stays free of Node APIs
+  instrumentation-node.ts     Node boot: config, migrations, seed, workers, shutdown
   messages/{fr,ar}.json       translations (key parity enforced by a unit test)
   proxy.ts                    next-intl routing + nonce-based CSP
 scripts/qr.ts                 printable SVG + PNG QR for PUBLIC_BASE_URL
@@ -130,7 +134,7 @@ are listed in [DECISIONS].
 
 | Feature | Status | Blocking item |
 | --- | --- | --- |
-| Google Calendar sync | pending | milestone M4 + Google service account and calendar sharing (external) |
+| Google Calendar sync | code complete; live sync unverified | Google service account + calendar sharing with the service account email (external) |
 | WhatsApp reminders | pending | milestone M5 + WhatsApp number/token/template approval (external) or manual wa.me mode |
 | Deploy, backup, README | next | milestone M6; production host and domain (external) |
 | Real shop data | pending | barber's real working hours, haircut list, phone and name (external input) |
@@ -203,6 +207,18 @@ Every default or choice the brief did not state, with the reason.
 26. **Walk-in bookings may be created outside opening hours and past the phone cap** (decision 11);
     the overlap rule still applies absolutely.
 27. **E2E database is rebuilt per run** by `scripts/prepare-e2e.ts` (migrations + idempotent seed).
+28. **Calendar sync is asynchronous** through an in-process worker: the booking transaction never
+    waits on Google, so G10 holds by construction. Insert/patch/delete are chosen from
+    `google_event_id` and the booking status, never by creating a second event.
+29. **Calendar retry policy**: 5 attempts, exponential backoff `2^attempt × 15s` capped at 1h,
+    then `sync_status = failed`. The attempt counter resets on success.
+30. **Calendar event content**: summary `service - client`, description with service, client name
+    and phone, start/end in `SHOP_TIMEZONE`. The service account JWT is RS256-signed with
+    `node:crypto`; the OAuth token is cached in memory until 60s before expiry.
+31. **Instrumentation is split** (`instrumentation.ts` → `instrumentation-node.ts`) because the
+    Edge bundle otherwise warns about `process.once`; the Node branch is dropped from the Edge build.
+32. **E2E seeds one failed calendar sync** so the dashboard failure display (and its axe check) is
+    exercised in a real browser without hitting Google.
 
 ## [MILESTONES]
 
@@ -212,3 +228,4 @@ Verified in this session (summary lines from the actual runs):
 - **M1**: `vitest run --coverage`: `Tests 55 passed (55)`, domain `100%` lines / `93.6%` branches. G1 is a real two-process race on one SQLite file; G2 is the slot matrix (hours, closure, past, overlap, duration, horizon, notice, DST).
 - **M2**: `npx playwright test`: `12 passed (29.9s)` across fr/ar and 360px/desktop, including axe and the cancel-once/404 checks.
 - **M3**: `npx playwright test`: `24 passed, 1 skipped (1.7m)` including G7's literal 401, walk-in create/move/cancel and services/closures/settings edits; `vitest`: `58 passed`.
+- **M4**: `vitest run --coverage`: `68 passed | 1 skipped` (Google live smoke skipped without credentials), branches `90.74%`; `npx playwright test`: `24 passed, 1 skipped (1.0m)` with the seeded calendar failure visible on the dashboard and axe clean.

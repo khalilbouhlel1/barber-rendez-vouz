@@ -1,6 +1,7 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Ltr } from '@/components/ltr';
-import { listBookingsForDate, listReminderIssues, listUpcomingBookings } from '@/domain/bookings';
+import { listBookingsForDate, listReminderIssues } from '@/domain/bookings';
+import { listCalendarIssues } from '@/domain/calendar';
 import { listServices } from '@/domain/schedule';
 import { Link } from '@/i18n/navigation';
 import { getConfig } from '@/lib/config';
@@ -36,9 +37,7 @@ export default async function AdminAgendaPage({ params, searchParams }: Props) {
   );
   const reminderIssues = listReminderIssues(db, now);
   const reminderIssueIds = new Set(reminderIssues.map((issue) => issue.booking.id));
-  const calendarFailures = listUpcomingBookings(db, now, 200).filter(
-    (booking) => booking.syncStatus === 'failed',
-  );
+  const calendarFailures = listCalendarIssues(db, now);
   const message = query.message && MESSAGES.has(query.message) ? query.message : undefined;
   const tomorrow = addDays(today, 1);
   const tomorrowBookings =

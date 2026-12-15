@@ -60,6 +60,9 @@ for (const locale of ['fr', 'ar'] as const) {
       await page.goto(`/${locale}${item.path}`);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(item.heading);
       await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
+      if (item.path === '/admin') {
+        await expect(page.getByText('Sync Test').first()).toBeVisible();
+      }
       await expectNoSeriousA11yViolations(page);
     }
   });
