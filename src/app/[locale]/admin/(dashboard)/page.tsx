@@ -1,6 +1,6 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Ltr } from '@/components/ltr';
-import { listBookingsForDate, listReminderIssues } from '@/domain/bookings';
+import { listBookingsForDate } from '@/domain/bookings';
 import { listCalendarIssues } from '@/domain/calendar';
 import { listServices } from '@/domain/schedule';
 import { Link } from '@/i18n/navigation';
@@ -35,13 +35,10 @@ export default async function AdminAgendaPage({ params, searchParams }: Props) {
   const serviceNames = new Map(
     services.map((service) => [service.id, appLocale === 'ar' ? service.nameAr : service.nameFr]),
   );
-  const reminderIssues = listReminderIssues(db, now);
-  const reminderIssueIds = new Set(reminderIssues.map((issue) => issue.booking.id));
   const calendarFailures = listCalendarIssues(db, now);
   const message = query.message && MESSAGES.has(query.message) ? query.message : undefined;
   const tomorrow = addDays(today, 1);
-  const tomorrowBookings =
-    config.whatsapp.mode === 'manual' ? listBookingsForDate(db, tomorrow, config.shopTimezone) : [];
+  const tomorrowBookings = listBookingsForDate(db, tomorrow, config.shopTimezone);
 
   const defaultStart = toDateTimeLocal(
     new Date(now.getTime() + 15 * 60_000).toISOString(),
@@ -105,7 +102,7 @@ export default async function AdminAgendaPage({ params, searchParams }: Props) {
         </p>
       ) : null}
 
-      {reminderIssues.length > 0 || calendarFailures.length > 0 ? (
+      {calendarFailures.length > 0 ? (
         <section
           aria-labelledby="issues-title"
           className="rounded-card border border-amber-300 bg-amber-50 p-4"
@@ -118,12 +115,6 @@ export default async function AdminAgendaPage({ params, searchParams }: Props) {
               <li key={`cal-${booking.id}`}>
                 <Ltr>{formatTime(booking.startAt, appLocale, config.shopTimezone)}</Ltr>{' '}
                 {booking.clientName} · {t('syncFailed')}
-              </li>
-            ))}
-            {reminderIssues.map((issue) => (
-              <li key={`rem-${issue.reminder.id}`}>
-                <Ltr>{formatTime(issue.booking.startAt, appLocale, config.shopTimezone)}</Ltr>{' '}
-                {issue.booking.clientName} · {t('reminderFailed')}
               </li>
             ))}
           </ul>
@@ -195,10 +186,6 @@ export default async function AdminAgendaPage({ params, searchParams }: Props) {
               className="min-h-11 rounded-lg border border-stone-300 bg-white px-3 py-2"
             />
           </div>
-          <label htmlFor="walkin-consent" className="flex min-h-11 items-start gap-3">
-            <input id="walkin-consent" name="consent" type="checkbox" className="mt-1 size-5" />
-            <span className="text-sm">{t('consent')}</span>
-          </label>
           <button
             type="submit"
             className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand-700 px-6 font-semibold text-white hover:bg-brand-800"
@@ -257,11 +244,6 @@ export default async function AdminAgendaPage({ params, searchParams }: Props) {
                       <span className="rounded-full border border-stone-300 bg-stone-50 px-2 py-1">
                         {syncLabel(booking.syncStatus)}
                       </span>
-                      {reminderIssueIds.has(booking.id) ? (
-                        <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-1 text-amber-950">
-                          ! {t('reminderFailed')}
-                        </span>
-                      ) : null}
                     </div>
                   </div>
 
@@ -323,39 +305,30 @@ export default async function AdminAgendaPage({ params, searchParams }: Props) {
         )}
       </section>
 
-      {config.whatsapp.mode === 'manual' && tomorrowBookings.length > 0 ? (
+      {tomorrowBookings.length > 0 ? (
         <section
           aria-labelledby="tomorrow-title"
           className="rounded-card border border-stone-200 bg-white p-4"
         >
           <h2 id="tomorrow-title" className="font-semibold">
-            {t('tomorrow')} · {t('whatsappManual')}
+            {t('tomorrow')}
           </h2>
           <ul className="mt-3 flex flex-col gap-2">
-            {tomorrowBookings.map((booking) => {
-              const message = t('reminderMessage', {
-                name: booking.clientName,
-                time: formatTime(booking.startAt, appLocale, config.shopTimezone),
-                shop: config.shopName,
-              });
-              const link = `https://wa.me/${booking.clientPhone.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
-              return (
-                <li key={booking.id} className="flex items-center justify-between gap-3 text-sm">
-                  <span>
-                    <Ltr>{formatTime(booking.startAt, appLocale, config.shopTimezone)}</Ltr>{' '}
-                    {booking.clientName}
-                  </span>
-                  <a
-                    href={link}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex min-h-11 items-center rounded-full border border-stone-300 px-4 font-medium hover:bg-stone-100"
-                  >
-                    {t('sendReminder')}
-                  </a>
-                </li>
-              );
-            })}
+            {tomorrowBookings.map((booking) => (
+              <li key={booking.id} className="flex items-center justify-between gap-3 text-sm">
+                <span>
+                  <Ltr>{formatTime(booking.startAt, appLocale, config.shopTimezone)}</Ltr>{' '}
+                  {booking.clientName}
+                </span>
+                <a
+                  href={`tel:${booking.clientPhone}`}
+                  data-testid="call-client"
+                  className="inline-flex min-h-11 items-center rounded-full border border-stone-300 px-4 font-medium hover:bg-stone-100"
+                >
+                  {t('callClient')}
+                </a>
+              </li>
+            ))}
           </ul>
         </section>
       ) : null}

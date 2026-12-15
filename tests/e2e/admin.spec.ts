@@ -62,9 +62,7 @@ for (const locale of ['fr', 'ar'] as const) {
       await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
       if (item.path === '/admin') {
         await expect(page.getByText('Sync Test').first()).toBeVisible();
-        await expect(
-          page.getByText(locale === 'ar' ? 'فشل تذكير واتساب' : 'Rappel WhatsApp en échec').first(),
-        ).toBeVisible();
+        await expect(page.getByTestId('call-client').first()).toBeVisible();
       }
       await expectNoSeriousA11yViolations(page);
     }

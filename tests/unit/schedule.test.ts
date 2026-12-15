@@ -42,7 +42,6 @@ function book(date = '2026-06-16', time = '11:00', phone = '+21612345678') {
       startAt,
       clientName: 'Ali Test',
       clientPhone: phone,
-      consent: false,
       via: 'barber',
     },
     { now: NOW, timeZone: 'Africa/Tunis', callingCode: '+216' },

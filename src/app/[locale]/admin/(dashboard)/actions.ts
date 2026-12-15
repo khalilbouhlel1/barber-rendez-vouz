@@ -50,7 +50,6 @@ const manualBookingSchema = z.object({
   startLocal: z.string().min(1),
   clientName: z.string().trim().min(2).max(80),
   clientPhone: z.string().trim().min(4).max(30),
-  consent: z.boolean(),
 });
 
 export async function createManualBookingAction(locale: string, formData: FormData): Promise<void> {
@@ -60,7 +59,6 @@ export async function createManualBookingAction(locale: string, formData: FormDa
     startLocal: formData.get('startLocal'),
     clientName: formData.get('clientName'),
     clientPhone: formData.get('clientPhone'),
-    consent: formData.get('consent') === 'on',
   });
   if (!parsed.success) {
     logger.warn({ reason: 'invalid_form', action: 'manual_create' }, 'admin action rejected');
@@ -78,7 +76,6 @@ export async function createManualBookingAction(locale: string, formData: FormDa
     startAt,
     clientName: parsed.data.clientName,
     clientPhone: parsed.data.clientPhone,
-    consent: parsed.data.consent,
     via: 'barber',
   });
 

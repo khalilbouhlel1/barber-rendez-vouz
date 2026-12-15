@@ -46,7 +46,6 @@ export const bookings = sqliteTable(
     syncAttempts: integer('sync_attempts').notNull().default(0),
     syncNextAt: text('sync_next_at'),
     syncError: text('sync_error'),
-    reminderOptIn: integer('reminder_opt_in', { mode: 'boolean' }).notNull().default(false),
     createdAt: text('created_at').notNull(),
     cancelledAt: text('cancelled_at'),
   },
@@ -60,26 +59,6 @@ export const bookings = sqliteTable(
   ],
 );
 
-export const reminders = sqliteTable(
-  'reminders',
-  {
-    id: text('id').primaryKey(),
-    bookingId: text('booking_id')
-      .notNull()
-      .unique()
-      .references(() => bookings.id, { onDelete: 'cascade' }),
-    sendAt: text('send_at').notNull(),
-    status: text('status', { enum: ['pending', 'sent', 'failed', 'cancelled'] })
-      .notNull()
-      .default('pending'),
-    attempts: integer('attempts').notNull().default(0),
-    lastError: text('last_error'),
-    nextAttemptAt: text('next_attempt_at').notNull(),
-    sentAt: text('sent_at'),
-  },
-  (table) => [index('reminders_due').on(table.status, table.nextAttemptAt)],
-);
-
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
@@ -87,6 +66,5 @@ export const settings = sqliteTable('settings', {
 
 export type Service = typeof services.$inferSelect;
 export type Booking = typeof bookings.$inferSelect;
-export type Reminder = typeof reminders.$inferSelect;
 export type Closure = typeof closures.$inferSelect;
 export type OpeningHours = typeof hours.$inferSelect;

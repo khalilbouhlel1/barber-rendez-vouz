@@ -1,10 +1,10 @@
 import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import { bookings, reminders } from '@/db/schema';
+import { bookings } from '@/db/schema';
 import { ensureSeedData } from '@/domain/schedule';
 import { openDb } from '@/lib/db';
-import { addMinutesIso, todayInZone, zonedTimeToUtc } from '@/lib/time';
+import { addDays, addMinutesIso, todayInZone, zonedTimeToUtc } from '@/lib/time';
 
 const dbPath = process.env.DATABASE_PATH ?? '.data/e2e.db';
 for (const suffix of ['', '-shm', '-wal']) {
@@ -39,16 +39,23 @@ if (lateSlot.valid) {
     })
     .onConflictDoNothing()
     .run();
+}
 
-  db.insert(reminders)
+const tomorrowSlot = zonedTimeToUtc(addDays(today, 1), '23:45', timeZone);
+if (tomorrowSlot.valid) {
+  db.insert(bookings)
     .values({
-      id: 'e2e-reminder-failed',
-      bookingId: 'e2e-sync-failed',
-      sendAt: lateSlot.iso,
-      status: 'failed',
-      attempts: 5,
-      lastError: 'e2e seeded failure',
-      nextAttemptAt: lateSlot.iso,
+      id: 'e2e-call-tomorrow',
+      serviceId: 1,
+      startAt: tomorrowSlot.iso,
+      endAt: addMinutesIso(tomorrowSlot.iso, 30),
+      clientName: 'Call Test',
+      clientPhone: '+21650000001',
+      token: 'e2e-call-tomorrow-token',
+      status: 'confirmed',
+      createdVia: 'client',
+      syncStatus: 'skipped',
+      createdAt: new Date().toISOString(),
     })
     .onConflictDoNothing()
     .run();

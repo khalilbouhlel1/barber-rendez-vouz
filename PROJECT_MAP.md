@@ -38,13 +38,14 @@ instructions install Node 26 LTS.
 ## [SYSTEM_FLOW]
 
 - Client flow: QR code → `PUBLIC_BASE_URL` → locale redirect → `/book` (service, day, free slot,
-  name, phone, WhatsApp consent) → booking transaction (G1, G2) → confirmation with cancel link and
+  name, phone) → booking transaction (G1, G2) → confirmation with cancel link and
   `.ics` download (G4) → cancel page (G3).
 - Barber flow: `/admin` login (G7) → today's agenda, walk-in creation, move, cancel, services,
   hours, closures, settings → Google Calendar event sync (G8, G9, G10) with failures visible.
-- Reminder flow: booking transaction inserts one reminder at `start_at − 24h` (G5) → in-process
-  worker sends the approved WhatsApp template with backoff (G6) → failures shown to the barber.
-  Manual `wa.me` mode replaces G5/G6 with a "tomorrow" list on the dashboard.
+- Client contact flow: no automated messaging. The dashboard lists tomorrow's appointments with
+  one-tap `tel:` call buttons, and the public cancel page shows the shop's number when the online
+  cancel cutoff has passed. (The original WhatsApp reminder goals G5/G6 were removed by the
+  product owner on 2026-12-15; see decision 33.)
 
 Goal status is tracked in the milestone reports and in [ORPHANS & PENDING] until each goal is
 covered by an automated test.
@@ -69,7 +70,7 @@ src/
     [locale]/admin/           barber area
       login/                  password login (rate limited 5/15min per IP)
       (dashboard)/            protected: 401 without a sealed session
-        page.tsx              today's agenda, walk-in, move, cancel, tomorrow wa.me list
+        page.tsx              today's agenda, walk-in, move, cancel, tomorrow call list
         services|hours|settings/  editable shop configuration
         actions.ts            all barber mutations (server actions)
     [locale]/unauthorized.tsx 401 boundary
@@ -83,7 +84,6 @@ src/
     bookings.ts               slots, create/cancel/move, overlap rules, phone cap, agenda queries
     calendar.ts               Google service-account JWT, token cache, insert/patch/delete,
                               exponential backoff, queue processing, failure listing
-    reminders.ts              due-query, template send, backoff, terminal failure, worker loop
     schedule.ts               services/hours/closures CRUD, settings, conflict guards, retention
   i18n/                       next-intl routing, request config, navigation
   lib/
@@ -98,7 +98,6 @@ src/
     rate-limit.ts             fixed-window in-memory limiter
     request.ts                client IP behind the reverse proxy
     time.ts                   shop-timezone <-> UTC conversion, DST-safe day boundaries
-    whatsapp.ts               Graph v25.0 template send + webhook HMAC verification
     worker.ts                 non-overlapping interval loop with graceful stop
   instrumentation.ts          runtime split; Edge bundle stays free of Node APIs
   instrumentation-node.ts     Node boot: config, migrations, seed, workers, shutdown
@@ -112,7 +111,7 @@ scripts/lighthouse.mjs        mobile Lighthouse gate (perf 90+, a11y 100)
 deploy/Caddyfile              automatic HTTPS reverse proxy
 deploy/barber.service         systemd unit with SIGTERM graceful shutdown
 deploy/deploy.sh              build + restart on the VPS
-README.md                     setup, env, Google/WhatsApp, deploy, backup/restore, barber guide
+README.md                     setup, env, Google Calendar, deploy, backup/restore, barber guide
 drizzle/                      generated SQL migrations
 tests/
   unit/                       vitest domain/unit tests (time, DST, G1, G2, schedule, bookings, rate limit)
@@ -123,7 +122,7 @@ tests/
 
 ### Schema
 
-`services`, `hours`, `closures`, `bookings`, `reminders`, `settings` as defined in
+`services`, `hours`, `closures`, `bookings`, `settings` as defined in
 `src/db/schema.ts`. All timestamps are UTC ISO strings. Operational columns added beyond the brief
 are listed in [DECISIONS].
 
@@ -134,7 +133,6 @@ are listed in [DECISIONS].
 - Overlap checks and the insert happen in one `BEGIN IMMEDIATE` transaction, so two OS processes
   serialize on the write lock before re-reading availability. Verified by a real two-process test.
 - Busy intervals include the post-cut buffer: `[start, end + buffer]`.
-- Booking + reminder rows are created in the same transaction; one reminder per booking.
 - Shop-local wall times are converted to UTC only at the edges using `SHOP_TIMEZONE`; day
   boundaries are DST-safe (23/25-hour days tested in Europe/Paris).
 - Hours/closures changes that would strand a booking are rejected with the conflicting list;
@@ -147,7 +145,6 @@ are listed in [DECISIONS].
 | Feature | Status | Blocking item |
 | --- | --- | --- |
 | Google Calendar sync | code complete; live sync unverified | Google service account + calendar sharing with the service account email (external) |
-| WhatsApp reminders | code complete; live send/webhook unverified | WhatsApp number/token/template approval (external); manual wa.me fallback works |
 | Production deployment | pending | production host and domain (external) |
 | Real shop data | pending | barber's real working hours, haircut list, phone and name (external input) |
 
@@ -167,10 +164,10 @@ Every default or choice the brief did not state, with the reason.
    `/fr` and `/ar` URLs make the toggle deterministic; the QR root URL redirects.
 3. **Weekday convention `0 = Sunday`** (JavaScript `Date.getDay()`); the UI maps to Monday-first
    labels.
-4. **Extra booking columns**: `reminder_opt_in` (consent), `sync_attempts`, `sync_next_at`,
-   `sync_error` (calendar backoff + dashboard failure display), `created_at`, `cancelled_at`.
-5. **Extra reminder columns**: `next_attempt_at`, `sent_at` (backoff without moving `send_at`,
-   one reminder per booking via unique `booking_id`).
+4. **Extra booking columns**: `sync_attempts`, `sync_next_at`, `sync_error` (calendar backoff +
+   dashboard failure display), `created_at`, `cancelled_at`.
+5. **Removed:** the former reminder columns/table (migration `0001`) after the WhatsApp scope
+   change (decision 33).
 6. **`settings` table** for dashboard-editable business rules (buffer, notice, horizon, cutoff,
    phone cap) instead of hardcoding them.
 7. **`proxy.ts` instead of `middleware.ts`**: Next.js 16 renamed the convention; proxy runs on
@@ -206,8 +203,8 @@ Every default or choice the brief did not state, with the reason.
 19. **Arabic uses `ar-TN-u-nu-latn`** so numerals stay Western in both languages; times and phone
     numbers are wrapped in `<bdi dir="ltr">`.
 20. **QR code encodes `PUBLIC_BASE_URL`** (root), which redirects to the detected/default locale.
-21. **`.ics` download lives at `/[locale]/booking/[token]/calendar`** (route handler) so the only
-    `api` routes remain the WhatsApp webhook and health check.
+21. **`.ics` download lives at `/[locale]/booking/[token]/calendar`** (route handler), keeping the
+    `api` surface to the health check.
 22. **Dev-only `.env.local`** holds a demo password hash (`barber-dev-pass`) and a random session
     secret; it is gitignored and never deployed.
 23. **G7 is literal**: Next's `unauthorized()` renders `[locale]/unauthorized.tsx` with HTTP 401
@@ -231,17 +228,11 @@ Every default or choice the brief did not state, with the reason.
     Edge bundle otherwise warns about `process.once`; the Node branch is dropped from the Edge build.
 32. **E2E seeds one failed calendar sync** so the dashboard failure display (and its axe check) is
     exercised in a real browser without hitting Google.
-33. **WhatsApp template body has five parameters**: client name, service, date, time, shop name.
-    The approved template is external; the language is `WHATSAPP_TEMPLATE_LANG`.
-34. **Reminder retry policy**: 5 attempts, backoff `2^attempt × 1 min` capped at 6h, then
-    `status = failed` and the dashboard lists it. A reminder created less than 24h before the
-    appointment is due immediately (its `send_at` is already in the past).
-35. **Reminders exist only with consent and in Cloud API mode**; the manual mode shows tomorrow's
-    appointments with prefilled `wa.me` links on the dashboard instead.
-36. **Delivery is at-least-once**: a crash between Meta's success and the DB update can resend,
-    but one reminder row per booking (unique `booking_id`) prevents duplicates in the queue.
-37. **Webhook rejects unsigned requests** with 403 before parsing; delivery statuses are logged by
-    message id and status only, never message content.
+33. **Scope change (product owner, 2026-12-15): WhatsApp reminders removed.** The barber calls
+    clients to confirm instead. The consent checkbox, `reminders` table, webhook, Cloud API config
+    and worker were deleted (migration `0001_abnormal_bulldozer.sql`); the dashboard shows
+    tomorrow's appointments with `tel:` call buttons. This supersedes the former G5/G6 and the
+    template/retry/opt-in decisions (old 34-37 no longer apply).
 38. **Nightly maintenance** checks every 10 minutes and runs once per shop-local day after 03:00;
     a server started later that day runs it on boot (idempotent, retention prunes duplicates).
 39. **Backups are named in UTC** (`barber-<ISO>.db`), the 14 newest are kept, and an existing backup
@@ -265,5 +256,6 @@ Verified in this session (summary lines from the actual runs):
 - **M2**: `npx playwright test`: `12 passed (29.9s)` across fr/ar and 360px/desktop, including axe and the cancel-once/404 checks.
 - **M3**: `npx playwright test`: `24 passed, 1 skipped (1.7m)` including G7's literal 401, walk-in create/move/cancel and services/closures/settings edits; `vitest`: `58 passed`.
 - **M4**: `vitest run --coverage`: `68 passed | 1 skipped` (Google live smoke skipped without credentials), branches `90.74%`; `npx playwright test`: `24 passed, 1 skipped (1.0m)` with the seeded calendar failure visible on the dashboard and axe clean.
-- **M5**: `vitest run --coverage`: `83 passed | 1 skipped`, branches `90.38%` (G5 restart/no-duplicate, G6 backoff→failed→dashboard, webhook signature); `npx playwright test`: `24 passed, 1 skipped (57.1s)`.
+- **M5**: `vitest run --coverage`: `83 passed | 1 skipped`, branches `90.38%` (G5 restart/no-duplicate, G6 backoff→failed→dashboard, webhook signature); `npx playwright test`: `24 passed, 1 skipped (57.1s)`. *(Superseded by the 2026-12-15 WhatsApp removal.)*
 - **M6**: `npm run verify`: typecheck + `biome check` + `87 passed | 1 skipped` with branches `90.32%` + `✓ Compiled successfully` + `24 passed, 1 skipped (1.2m)`. Load smoke: `requests=100 errors=0 statuses={"200":100} p50=72ms p95=279ms`. Lighthouse mobile: `/fr/book` `performance=100 accessibility=100`, `/ar/book` `performance=99 accessibility=100`. Backup/restore commands exercised end to end.
+- **Post-M6 (2026-12-15, WhatsApp removal)**: `vitest run --coverage`: `69 passed | 1 skipped`, branches `90.4%`; `npx playwright test`: `24 passed, 1 skipped (1.5m)`; `next build` clean; migration `0001_abnormal_bulldozer.sql` drops the reminders table and consent column.

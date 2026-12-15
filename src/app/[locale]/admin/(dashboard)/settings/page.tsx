@@ -105,12 +105,6 @@ export default async function AdminSettingsPage({ params, searchParams }: Props)
             </dd>
           </div>
           <div className="flex items-center justify-between gap-3 py-2">
-            <dt className="text-stone-600">{t('whatsappMode')}</dt>
-            <dd className="font-medium">
-              {config.whatsapp.mode === 'cloud' ? t('whatsappCloud') : t('whatsappManual')}
-            </dd>
-          </div>
-          <div className="flex items-center justify-between gap-3 py-2">
             <dt className="text-stone-600">{t('calendarMode')}</dt>
             <dd className="font-medium">{config.google ? t('configured') : t('notConfigured')}</dd>
           </div>

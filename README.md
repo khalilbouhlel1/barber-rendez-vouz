@@ -2,9 +2,8 @@
 
 A one-chair barber booking app. Clients scan a QR code, book a haircut in French or Arabic
 (RTL), and receive a confirmation with a cancel link and an `.ics` download. The barber manages the
-agenda, walk-ins, services, opening hours and days off from a protected mobile dashboard. Bookings
-are mirrored into the barber's Google Calendar and clients can get a WhatsApp reminder 24 hours
-before the appointment.
+agenda, walk-ins, services, opening hours and days off from a protected mobile dashboard, calls
+clients from the day's list, and has every booking mirrored into his Google Calendar.
 
 ## Stack
 
@@ -12,7 +11,7 @@ before the appointment.
   Router, React 19, TypeScript 7
 - SQLite via `better-sqlite3` + Drizzle ORM, Tailwind CSS 4, `next-intl` (fr/ar)
 - `iron-session` sealed cookie, scrypt password hashing (`node:crypto`)
-- Google Calendar v3 and WhatsApp Cloud API through plain `fetch` (no vendor SDKs)
+- Google Calendar v3 through plain `fetch` (no vendor SDKs)
 - Vitest, Playwright + axe, Biome, Lighthouse
 
 Pinned versions and the architecture are in [PROJECT_MAP.md](./PROJECT_MAP.md).
@@ -52,12 +51,6 @@ npx playwright install chromium   # once, unless a system Chrome is present
 | `SESSION_SECRET` | yes | 32+ random characters for the sealed cookie |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | for Calendar | Service-account JSON as one line |
 | `GOOGLE_CALENDAR_ID` | for Calendar | Calendar shared with the service account |
-| `WHATSAPP_TOKEN` | for WhatsApp | Cloud API access token |
-| `WHATSAPP_PHONE_NUMBER_ID` | for WhatsApp | Sender phone number id |
-| `WHATSAPP_TEMPLATE_NAME` | for WhatsApp | Approved utility template (default `appointment_reminder`) |
-| `WHATSAPP_TEMPLATE_LANG` | for WhatsApp | Template language code (default `fr`) |
-| `WHATSAPP_APP_SECRET` | for webhook | Meta app secret used to verify signatures |
-| `WHATSAPP_VERIFY_TOKEN` | for webhook | Random token configured in the Meta webhook |
 | `LOG_LEVEL` | no | `error`, `warn` or `info` |
 
 Secrets are read from the environment only. `.env*` files except `.env.example` are gitignored.
@@ -76,25 +69,11 @@ Secrets are read from the environment only. `.env*` files except `.env.example` 
 Without these variables, bookings still work and the calendar column shows "non configuré".
 Calendar failures are retried with exponential backoff and listed on the dashboard.
 
-## WhatsApp
-
-1. Create a Meta app with the WhatsApp product and a business phone number.
-2. Create a **utility** template with five body parameters, in this order:
-   `{{1}}` client name, `{{2}}` service, `{{3}}` date, `{{4}}` time, `{{5}}` shop name.
-   Wait for approval.
-3. Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME`,
-   `WHATSAPP_TEMPLATE_LANG`, `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN`.
-4. In the Meta webhook settings use `https://<your-domain>/api/whatsapp/webhook`, subscribe to the
-   `messages` field and enter the same verify token. Unsigned calls are rejected.
-
-Without `WHATSAPP_TOKEN`, the app runs in **manual mode**: the dashboard lists tomorrow's
-appointments with prefilled `wa.me` links.
-
 ## Barber usage
 
 - Log in at `/fr/admin` (or `/ar/admin`) with the password whose hash is in `ADMIN_PASSWORD_HASH`.
 - **Agenda**: today's bookings, a large "add client" form for walk-ins, move and cancel with a
-  confirmation step, calendar/reminder failures, and the manual WhatsApp list.
+  confirmation step, calendar failures, and tomorrow's call list (tap to call the client).
 - **Prestations**: add, edit, activate or delete haircut types.
 - **Horaires**: opening hours per weekday, days off. A change that would strand bookings is
   refused and the conflicting bookings are listed; nothing is cancelled automatically.
@@ -134,14 +113,14 @@ appointments with prefilled `wa.me` links.
 
 ## Privacy
 
-Only name and phone are stored, plus the appointment. They are used to manage the booking and,
-with explicit consent, to send a WhatsApp reminder. The privacy notice is at `/{fr|ar}/privacy`.
-Rows older than 12 months are anonymized automatically while keeping counts.
+Only name and phone are stored, plus the appointment. They are used to manage the booking and to
+contact the client by phone. The privacy notice is at `/{fr|ar}/privacy`. Rows older than 12
+months are anonymized automatically while keeping counts.
 
 ## Tests and quality
 
-- `npm run test` / `npm run test:coverage`: domain rules, DST days, G1 two-process race, reminders,
-  calendar mocks, webhook signatures, backup/restore.
+- `npm run test` / `npm run test:coverage`: domain rules, DST days, G1 two-process race, calendar
+  mocks, backup/restore.
 - `npm run test:e2e`: Playwright on 360px and desktop viewports, fr and ar, with axe checks.
 - Live Google Calendar smoke test runs only when `GOOGLE_SERVICE_ACCOUNT_JSON` and
   `GOOGLE_CALENDAR_ID` are present.

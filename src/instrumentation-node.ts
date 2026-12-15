@@ -18,7 +18,6 @@ export async function registerNode(): Promise<void> {
   logger.info(
     {
       timezone: config.shopTimezone,
-      whatsapp: config.whatsapp.mode,
       calendar: config.google ? 'on' : 'off',
     },
     'server boot',
@@ -31,10 +30,6 @@ export async function registerNode(): Promise<void> {
   if (config.google) {
     const { startCalendarWorker } = await import('@/domain/calendar');
     workers.push(startCalendarWorker());
-  }
-  if (config.whatsapp.mode === 'cloud') {
-    const { startReminderWorker } = await import('@/domain/reminders');
-    workers.push(startReminderWorker());
   }
   const { startMaintenanceWorker } = await import('@/lib/maintenance');
   workers.push(startMaintenanceWorker());

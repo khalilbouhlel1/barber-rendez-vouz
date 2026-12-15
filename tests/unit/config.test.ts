@@ -12,7 +12,6 @@ describe('loadConfig', () => {
     expect(config.shopTimezone).toBe('Africa/Tunis');
     expect(config.shopCountryCallingCode).toBe('+216');
     expect(config.publicBaseUrl).toBe('http://localhost:3000');
-    expect(config.whatsapp.mode).toBe('manual');
     expect(config.google).toBeNull();
     expect(config.logLevel).toBe('info');
   });
@@ -43,16 +42,6 @@ describe('loadConfig', () => {
     const config = loadConfig(secrets, { requireSecrets: true });
     expect(config.adminPasswordHash).toBe(secrets.ADMIN_PASSWORD_HASH);
     expect(config.sessionSecret).toBe(secrets.SESSION_SECRET);
-  });
-
-  it('enables the WhatsApp Cloud API only when token and phone id are set', () => {
-    expect(loadConfig({ WHATSAPP_TOKEN: 'token' }).whatsapp.mode).toBe('manual');
-    const config = loadConfig({
-      WHATSAPP_TOKEN: 'token',
-      WHATSAPP_PHONE_NUMBER_ID: '123',
-      WHATSAPP_APP_SECRET: 'secret',
-    });
-    expect(config.whatsapp).toMatchObject({ mode: 'cloud', phoneNumberId: '123' });
   });
 
   it('requires Google credentials as a pair', () => {

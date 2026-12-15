@@ -78,14 +78,12 @@ function createCalendarBooking(startAt = '2026-06-16T10:00:00.000Z') {
       startAt,
       clientName: 'Ali Calendar',
       clientPhone: '+21612345678',
-      consent: false,
       via: 'client',
     },
     {
       now: NOW,
       timeZone: 'Africa/Tunis',
       callingCode: '+216',
-      reminderEnabled: false,
       calendarEnabled: true,
     },
   );

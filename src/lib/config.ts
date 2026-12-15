@@ -46,12 +46,6 @@ const baseSchema = z.object({
     .refine(isServiceAccountJson, 'GOOGLE_SERVICE_ACCOUNT_JSON must be a service account JSON')
     .optional(),
   GOOGLE_CALENDAR_ID: z.string().min(1).optional(),
-  WHATSAPP_TOKEN: z.string().min(1).optional(),
-  WHATSAPP_PHONE_NUMBER_ID: z.string().min(1).optional(),
-  WHATSAPP_TEMPLATE_NAME: z.string().min(1).default('appointment_reminder'),
-  WHATSAPP_TEMPLATE_LANG: z.string().min(2).default('fr'),
-  WHATSAPP_APP_SECRET: z.string().min(1).optional(),
-  WHATSAPP_VERIFY_TOKEN: z.string().min(1).optional(),
   LOG_LEVEL: z.enum(['error', 'warn', 'info']).default('info'),
 });
 
@@ -61,18 +55,6 @@ const bootSchema = baseSchema.extend({
     .regex(SCRYPT_HASH, 'ADMIN_PASSWORD_HASH must be scrypt:<salt>:<hash>'),
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
 });
-
-export type WhatsAppConfig =
-  | {
-      mode: 'cloud';
-      token: string;
-      phoneNumberId: string;
-      templateName: string;
-      templateLang: string;
-      appSecret: string | null;
-      verifyToken: string | null;
-    }
-  | { mode: 'manual' };
 
 export type Config = {
   nodeEnv: 'development' | 'test' | 'production';
@@ -86,7 +68,6 @@ export type Config = {
   adminPasswordHash: string | null;
   sessionSecret: string | null;
   google: { serviceAccountJson: string; calendarId: string } | null;
-  whatsapp: WhatsAppConfig;
   logLevel: 'error' | 'warn' | 'info';
 };
 
@@ -102,19 +83,6 @@ function toConfig(data: z.infer<typeof baseSchema>): Config {
     google = {
       serviceAccountJson: data.GOOGLE_SERVICE_ACCOUNT_JSON,
       calendarId: data.GOOGLE_CALENDAR_ID,
-    };
-  }
-
-  let whatsapp: WhatsAppConfig = { mode: 'manual' };
-  if (data.WHATSAPP_TOKEN && data.WHATSAPP_PHONE_NUMBER_ID) {
-    whatsapp = {
-      mode: 'cloud',
-      token: data.WHATSAPP_TOKEN,
-      phoneNumberId: data.WHATSAPP_PHONE_NUMBER_ID,
-      templateName: data.WHATSAPP_TEMPLATE_NAME,
-      templateLang: data.WHATSAPP_TEMPLATE_LANG,
-      appSecret: data.WHATSAPP_APP_SECRET ?? null,
-      verifyToken: data.WHATSAPP_VERIFY_TOKEN ?? null,
     };
   }
 
@@ -139,7 +107,6 @@ function toConfig(data: z.infer<typeof baseSchema>): Config {
     adminPasswordHash: data.ADMIN_PASSWORD_HASH ?? null,
     sessionSecret: data.SESSION_SECRET ?? null,
     google,
-    whatsapp,
     logLevel: data.LOG_LEVEL,
   };
 }

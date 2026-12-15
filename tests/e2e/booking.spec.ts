@@ -7,7 +7,6 @@ type Locale = (typeof LOCALES)[number];
 const text = {
   fr: {
     homeCta: 'Prendre rendez-vous',
-    consent: 'J’accepte de recevoir un rappel WhatsApp 24 h avant mon rendez-vous.',
     confirm: 'Confirmer le rendez-vous',
     confirmedTitle: 'Rendez-vous confirmé',
     cancel: 'Annuler ce rendez-vous',
@@ -17,7 +16,6 @@ const text = {
   },
   ar: {
     homeCta: 'احجز موعدًا',
-    consent: 'أوافق على استلام تذكير عبر واتساب قبل 24 ساعة من الموعد.',
     confirm: 'تأكيد الموعد',
     confirmedTitle: 'تم تأكيد الموعد',
     cancel: 'إلغاء هذا الموعد',
@@ -65,7 +63,6 @@ for (const locale of LOCALES) {
 
       await page.locator('#clientName').fill(`E2E ${locale}`);
       await page.locator('#clientPhone').fill(`+216${String(Date.now()).slice(-8)}`);
-      await page.locator('#consent').check();
       await expectNoSeriousA11yViolations(page);
 
       await page.getByRole('button', { name: copy.confirm }).click();

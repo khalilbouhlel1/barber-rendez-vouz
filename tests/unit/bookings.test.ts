@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { bookings, reminders } from '@/db/schema';
+import { bookings } from '@/db/schema';
 import {
   cancelBookingByToken,
   createBooking,
@@ -7,7 +7,6 @@ import {
   getBookingById,
   getBookingByToken,
   listBookingsForDate,
-  listReminderIssues,
   listUpcomingBookings,
   moveBooking,
 } from '@/domain/bookings';
@@ -20,7 +19,6 @@ const OPTIONS = {
   now: NOW,
   timeZone: TZ,
   callingCode: '+216',
-  reminderEnabled: false,
   calendarEnabled: false,
 };
 
@@ -42,7 +40,6 @@ function create(overrides: Partial<Parameters<typeof createBooking>[1]> = {}, mo
       startAt: '2026-06-16T10:00:00.000Z',
       clientName: 'Ali Test',
       clientPhone: '+21612345678',
-      consent: false,
       via: 'client',
       ...overrides,
     },
@@ -144,7 +141,7 @@ describe('G2: slot engine', () => {
 });
 
 describe('booking transactions', () => {
-  it('creates a booking with a token, normalized phone and reminder opt-in data', () => {
+  it('creates a booking with a token and normalized phone', () => {
     const result = create({ clientPhone: '12 345 678' });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -189,26 +186,6 @@ describe('booking transactions', () => {
     expect(create({ startAt: '2026-06-16T12:00:00.000Z' }).ok).toBe(true);
   });
 
-  it('creates exactly one reminder at start minus 24h only with consent', () => {
-    const consenting = create(
-      { consent: true, startAt: '2026-06-16T10:00:00.000Z' },
-      { reminderEnabled: true },
-    );
-    expect(consenting.ok).toBe(true);
-    const rows = handle.db.select().from(reminders).all();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.sendAt).toBe('2026-06-15T10:00:00.000Z');
-    expect(
-      Math.abs(
-        new Date(rows[0]?.sendAt ?? 0).getTime() -
-          (new Date('2026-06-16T10:00:00.000Z').getTime() - 86_400_000),
-      ),
-    ).toBeLessThanOrEqual(60_000);
-
-    create({ consent: false, startAt: '2026-06-16T11:00:00.000Z' }, { reminderEnabled: true });
-    expect(handle.db.select().from(reminders).all()).toHaveLength(1);
-  });
-
   it('cancels once by token and reports unknown tokens without data', () => {
     const created = create();
     if (!created.ok) throw new Error(created.error);
@@ -234,8 +211,8 @@ describe('booking transactions', () => {
     ).toBe(true);
   });
 
-  it('moves a booking, keeps the reminder in sync and refuses overlaps', () => {
-    const created = create({ consent: true }, { reminderEnabled: true });
+  it('moves a booking and refuses overlaps', () => {
+    const created = create();
     if (!created.ok) throw new Error(created.error);
     const other = create({ startAt: '2026-06-16T12:00:00.000Z' });
     if (!other.ok) throw new Error(other.error);
@@ -247,7 +224,6 @@ describe('booking transactions', () => {
     );
     expect(moved).toMatchObject({ ok: true });
     if (moved.ok) expect(moved.booking.endAt).toBe('2026-06-16T13:30:00.000Z');
-    expect(handle.db.select().from(reminders).get()?.sendAt).toBe('2026-06-15T13:00:00.000Z');
 
     expect(
       moveBooking(
@@ -301,16 +277,6 @@ describe('booking transactions', () => {
       listBookingsForDate(handle.db, '2026-06-16', TZ, { includeCancelled: true }),
     ).toHaveLength(1);
     expect(listUpcomingBookings(handle.db, NOW)).toHaveLength(0);
-  });
-
-  it('surfaces failed reminders for upcoming bookings', () => {
-    const created = create({ consent: true }, { reminderEnabled: true });
-    if (!created.ok) throw new Error(created.error);
-    handle.db.update(reminders).set({ status: 'failed', lastError: 'Graph error' }).run();
-    const issues = listReminderIssues(handle.db, NOW);
-    expect(issues).toHaveLength(1);
-    expect(issues[0]?.booking.id).toBe(created.booking.id);
-    expect(listReminderIssues(handle.db, new Date('2026-06-17T00:00:00.000Z'))).toHaveLength(0);
   });
 
   it('rejects invalid moves and reports unknown bookings', () => {

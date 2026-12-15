@@ -110,10 +110,6 @@ export function BookingDetailsForm({
       </div>
 
       <div className="flex flex-col gap-2">
-        <label htmlFor="consent" className="flex min-h-11 items-start gap-3">
-          <input id="consent" name="consent" type="checkbox" className="mt-1 size-5" />
-          <span className="text-sm leading-relaxed">{t('consent')}</span>
-        </label>
         <Link href="/privacy" className="text-sm text-brand-700 underline underline-offset-4">
           {t('privacyLink')}
         </Link>

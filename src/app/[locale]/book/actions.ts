@@ -17,7 +17,6 @@ const bookingSchema = z.object({
   startAt: z.string().refine((value) => !Number.isNaN(Date.parse(value))),
   clientName: z.string().trim().min(2).max(80),
   clientPhone: z.string().trim().min(4).max(30),
-  consent: z.boolean(),
   website: z.string().optional(),
 });
 
@@ -32,7 +31,6 @@ export async function createBookingAction(
     startAt: formData.get('startAt'),
     clientName: formData.get('clientName'),
     clientPhone: formData.get('clientPhone'),
-    consent: formData.get('consent') === 'on',
     website: String(formData.get('website') ?? ''),
   });
 
@@ -59,7 +57,6 @@ export async function createBookingAction(
       startAt: parsed.data.startAt,
       clientName: parsed.data.clientName,
       clientPhone: parsed.data.clientPhone,
-      consent: parsed.data.consent,
       via: 'client',
     },
     {

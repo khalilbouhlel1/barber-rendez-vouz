@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { and, asc, eq, gt, gte, lt, ne } from 'drizzle-orm';
-import type { Booking, Reminder } from '@/db/schema';
-import { bookings, reminders } from '@/db/schema';
+import type { Booking } from '@/db/schema';
+import { bookings } from '@/db/schema';
 import type { Config } from '@/lib/config';
 import { getConfig } from '@/lib/config';
 import type { Db, DbExecutor } from '@/lib/db';
@@ -26,7 +26,6 @@ export type BookingOptions = {
   now?: Date;
   timeZone?: string;
   callingCode?: string;
-  reminderEnabled?: boolean;
   calendarEnabled?: boolean;
 };
 
@@ -34,7 +33,6 @@ type BookingContext = {
   now: Date;
   timeZone: string;
   callingCode: string;
-  reminderEnabled: boolean;
   calendarEnabled: boolean;
 };
 
@@ -45,7 +43,6 @@ function context(options: BookingOptions = {}): BookingContext {
     now: options.now ?? new Date(),
     timeZone: options.timeZone ?? cfg().shopTimezone,
     callingCode: options.callingCode ?? cfg().shopCountryCallingCode,
-    reminderEnabled: options.reminderEnabled ?? cfg().whatsapp.mode === 'cloud',
     calendarEnabled: options.calendarEnabled ?? cfg().google !== null,
   };
 }
@@ -166,7 +163,6 @@ export type CreateBookingInput = {
   startAt: string;
   clientName: string;
   clientPhone: string;
-  consent: boolean;
   via: 'client' | 'barber';
 };
 
@@ -271,26 +267,12 @@ export function createBooking(
             token: randomBytes(32).toString('base64url'),
             status: 'confirmed',
             createdVia: input.via,
-            reminderOptIn: input.consent,
             syncStatus: ctx.calendarEnabled ? 'pending' : 'skipped',
             syncNextAt: ctx.calendarEnabled ? nowIso : null,
             createdAt: nowIso,
           })
           .returning()
           .get();
-
-        if (input.consent && ctx.reminderEnabled) {
-          const sendAt = new Date(new Date(startIso).getTime() - 24 * 3_600_000).toISOString();
-          tx.insert(reminders)
-            .values({
-              id: randomUUID(),
-              bookingId: booking.id,
-              sendAt,
-              nextAttemptAt: sendAt,
-              status: 'pending',
-            })
-            .run();
-        }
 
         return { ok: true as const, booking };
       },
@@ -342,10 +324,6 @@ export function cancelBookingByToken(
         .where(eq(bookings.id, booking.id))
         .returning()
         .get();
-      tx.update(reminders)
-        .set({ status: 'cancelled' })
-        .where(eq(reminders.bookingId, booking.id))
-        .run();
       return { ok: true as const, status: 'cancelled' as const, booking: updated };
     },
     { behavior: 'immediate' },
@@ -392,15 +370,6 @@ export function moveBooking(
         .returning()
         .get();
 
-      const reminder = tx.select().from(reminders).where(eq(reminders.bookingId, booking.id)).get();
-      if (reminder && reminder.status === 'pending') {
-        const sendAt = new Date(new Date(startIso).getTime() - 24 * 3_600_000).toISOString();
-        tx.update(reminders)
-          .set({ sendAt, nextAttemptAt: sendAt })
-          .where(eq(reminders.id, reminder.id))
-          .run();
-      }
-
       return { ok: true as const, booking: updated };
     },
     { behavior: 'immediate' },
@@ -441,17 +410,5 @@ export function listUpcomingBookings(db: DbExecutor, now: Date, limit = 50): Boo
     .where(and(eq(bookings.status, 'confirmed'), gte(bookings.startAt, now.toISOString())))
     .orderBy(asc(bookings.startAt))
     .limit(limit)
-    .all();
-}
-
-export type ReminderIssue = { reminder: Reminder; booking: Booking };
-
-export function listReminderIssues(db: DbExecutor, now: Date): ReminderIssue[] {
-  return db
-    .select({ reminder: reminders, booking: bookings })
-    .from(reminders)
-    .innerJoin(bookings, eq(reminders.bookingId, bookings.id))
-    .where(and(eq(reminders.status, 'failed'), gte(bookings.startAt, now.toISOString())))
-    .orderBy(asc(bookings.startAt))
     .all();
 }

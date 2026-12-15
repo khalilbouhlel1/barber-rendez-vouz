@@ -37,7 +37,6 @@
     "name": "Nom",
     "phone": "Téléphone",
     "phoneHint": "Exemple : 12 345 678",
-    "consent": "J’accepte de recevoir un rappel WhatsApp 24 h avant mon rendez-vous.",
     "submit": "Confirmer le rendez-vous",
     "back": "Retour",
     "noSlots": "Aucun créneau libre ce jour-là. Essayez un autre jour.",
@@ -76,7 +75,7 @@
   },
   "privacy": {
     "title": "Confidentialité",
-    "body": "Nous conservons uniquement votre nom et votre numéro de téléphone pour gérer votre rendez-vous et, si vous y consentez, pour vous envoyer un rappel WhatsApp. Ils sont visibles par le barbier et ne sont jamais vendus. Les informations des rendez-vous de plus de 12 mois sont supprimées automatiquement. Pour demander leur suppression avant ce délai, contactez le salon."
+    "body": "Nous conservons uniquement votre nom et votre numéro de téléphone pour gérer votre rendez-vous. Ils sont visibles par le barbier et ne sont jamais vendus. Les informations des rendez-vous de plus de 12 mois sont supprimées automatiquement. Pour demander leur suppression avant ce délai, contactez le salon."
   },
   "notFound": {
     "title": "Page introuvable",
@@ -111,7 +110,6 @@
     "service": "Prestation",
     "dateTime": "Date et heure",
     "create": "Créer le rendez-vous",
-    "consent": "Le client accepte le rappel WhatsApp",
     "cancelBooking": "Annuler",
     "confirmCancel": "Confirmer l’annulation",
     "move": "Déplacer",
@@ -126,7 +124,6 @@
     "syncFailed": "Calendrier : échec",
     "syncSkipped": "Calendrier : non configuré",
     "syncDeleted": "Calendrier : supprimé",
-    "reminderFailed": "Rappel WhatsApp en échec",
     "calendarIssues": "Synchronisations en échec",
     "created": "Rendez-vous créé.",
     "moved": "Rendez-vous déplacé.",
@@ -172,15 +169,11 @@
     "settingsSaved": "Réglages enregistrés.",
     "shopInfo": "Informations du salon",
     "shopInfoHint": "Le nom, le téléphone et le fuseau horaire sont définis dans les variables d’environnement du serveur.",
-    "whatsappMode": "Rappels WhatsApp",
-    "whatsappCloud": "API WhatsApp Cloud",
-    "whatsappManual": "Manuel (liens wa.me)",
     "calendarMode": "Google Calendar",
     "configured": "Configuré",
     "notConfigured": "Non configuré",
     "tomorrow": "Demain",
-    "sendReminder": "Envoyer un rappel WhatsApp",
-    "reminderMessage": "Bonjour {name}, rappel de votre rendez-vous demain à {time} chez {shop}.",
+    "callClient": "Appeler",
     "moveBooking": "Déplacer le rendez-vous",
     "bookingDetails": "Détails du rendez-vous"
   }

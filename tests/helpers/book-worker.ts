@@ -16,14 +16,12 @@ try {
       startAt,
       clientName: 'Client Test',
       clientPhone: '+21612345678',
-      consent: false,
       via: 'client',
     },
     {
       now: new Date('2026-06-15T08:00:00.000Z'),
       timeZone: 'Africa/Tunis',
       callingCode: '+216',
-      reminderEnabled: false,
       calendarEnabled: false,
     },
   );
