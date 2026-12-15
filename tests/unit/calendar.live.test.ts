@@ -27,7 +27,10 @@ describe.skipIf(!hasCredentials)('Google Calendar live smoke test', () => {
         end: { dateTime: end.toISOString() },
       }),
     });
-    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      const body = await created.text();
+      throw new Error(`Calendar insert failed: HTTP ${created.status} ${body.slice(0, 600)}`);
+    }
     const event = (await created.json()) as { id: string };
     expect(event.id).toBeTruthy();
 
