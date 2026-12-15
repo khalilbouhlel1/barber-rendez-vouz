@@ -4,11 +4,10 @@ import type { Booking } from '@/db/schema';
 import { bookings } from '@/db/schema';
 import { getConfig } from '@/lib/config';
 import type { DbExecutor } from '@/lib/db';
+import type { FetchLike } from '@/lib/fetch';
 import { describeError, logger } from '@/lib/log';
 import { startLoop, type WorkerHandle } from '@/lib/worker';
 import { getService } from './schedule';
-
-export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const CALENDAR_BASE = 'https://www.googleapis.com/calendar/v3';

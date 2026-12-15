@@ -1,5 +1,5 @@
-import { closeDb, getDb, runMigrations } from '@/lib/db';
 import { getConfig } from '@/lib/config';
+import { closeDb, getDb, runMigrations } from '@/lib/db';
 import { logger } from '@/lib/log';
 
 /**
@@ -31,6 +31,10 @@ export async function registerNode(): Promise<void> {
   if (config.google) {
     const { startCalendarWorker } = await import('@/domain/calendar');
     workers.push(startCalendarWorker());
+  }
+  if (config.whatsapp.mode === 'cloud') {
+    const { startReminderWorker } = await import('@/domain/reminders');
+    workers.push(startReminderWorker());
   }
   globalForWorkers.__barberWorkers = workers;
 

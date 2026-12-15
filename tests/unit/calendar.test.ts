@@ -10,7 +10,6 @@ import {
 } from '@/domain/bookings';
 import {
   createServiceAccountJwt,
-  type FetchLike,
   getAccessToken,
   listCalendarIssues,
   processCalendarQueue,
@@ -18,6 +17,7 @@ import {
   syncBooking,
 } from '@/domain/calendar';
 import { resetConfigForTests } from '@/lib/config';
+import type { FetchLike } from '@/lib/fetch';
 import { createTestDb } from '../helpers/db';
 
 const NOW = new Date('2026-06-15T08:00:00.000Z');

@@ -83,18 +83,21 @@ src/
     bookings.ts               slots, create/cancel/move, overlap rules, phone cap, agenda queries
     calendar.ts               Google service-account JWT, token cache, insert/patch/delete,
                               exponential backoff, queue processing, failure listing
+    reminders.ts              due-query, template send, backoff, terminal failure, worker loop
     schedule.ts               services/hours/closures CRUD, settings, conflict guards, retention
   i18n/                       next-intl routing, request config, navigation
   lib/
     auth.ts                   sealed admin session + scrypt verification
     config.ts                 typed env config (zod), boot validation
     db.ts                     SQLite (WAL, busy_timeout), Drizzle, migrations
+    fetch.ts                  shared FetchLike type for injectable HTTP
     format.ts                 locale-aware dates/times, Western digits in Arabic
     log.ts                    pino async transport, phone masking, error helper
     phone.ts                  E.164 normalization with shop calling code
     rate-limit.ts             fixed-window in-memory limiter
     request.ts                client IP behind the reverse proxy
     time.ts                   shop-timezone <-> UTC conversion, DST-safe day boundaries
+    whatsapp.ts               Graph v25.0 template send + webhook HMAC verification
     worker.ts                 non-overlapping interval loop with graceful stop
   instrumentation.ts          runtime split; Edge bundle stays free of Node APIs
   instrumentation-node.ts     Node boot: config, migrations, seed, workers, shutdown
@@ -135,7 +138,7 @@ are listed in [DECISIONS].
 | Feature | Status | Blocking item |
 | --- | --- | --- |
 | Google Calendar sync | code complete; live sync unverified | Google service account + calendar sharing with the service account email (external) |
-| WhatsApp reminders | pending | milestone M5 + WhatsApp number/token/template approval (external) or manual wa.me mode |
+| WhatsApp reminders | code complete; live send/webhook unverified | WhatsApp number/token/template approval (external); manual wa.me fallback works |
 | Deploy, backup, README | next | milestone M6; production host and domain (external) |
 | Real shop data | pending | barber's real working hours, haircut list, phone and name (external input) |
 
@@ -219,6 +222,17 @@ Every default or choice the brief did not state, with the reason.
     Edge bundle otherwise warns about `process.once`; the Node branch is dropped from the Edge build.
 32. **E2E seeds one failed calendar sync** so the dashboard failure display (and its axe check) is
     exercised in a real browser without hitting Google.
+33. **WhatsApp template body has five parameters**: client name, service, date, time, shop name.
+    The approved template is external; the language is `WHATSAPP_TEMPLATE_LANG`.
+34. **Reminder retry policy**: 5 attempts, backoff `2^attempt × 1 min` capped at 6h, then
+    `status = failed` and the dashboard lists it. A reminder created less than 24h before the
+    appointment is due immediately (its `send_at` is already in the past).
+35. **Reminders exist only with consent and in Cloud API mode**; the manual mode shows tomorrow's
+    appointments with prefilled `wa.me` links on the dashboard instead.
+36. **Delivery is at-least-once**: a crash between Meta's success and the DB update can resend,
+    but one reminder row per booking (unique `booking_id`) prevents duplicates in the queue.
+37. **Webhook rejects unsigned requests** with 403 before parsing; delivery statuses are logged by
+    message id and status only, never message content.
 
 ## [MILESTONES]
 
@@ -229,3 +243,4 @@ Verified in this session (summary lines from the actual runs):
 - **M2**: `npx playwright test`: `12 passed (29.9s)` across fr/ar and 360px/desktop, including axe and the cancel-once/404 checks.
 - **M3**: `npx playwright test`: `24 passed, 1 skipped (1.7m)` including G7's literal 401, walk-in create/move/cancel and services/closures/settings edits; `vitest`: `58 passed`.
 - **M4**: `vitest run --coverage`: `68 passed | 1 skipped` (Google live smoke skipped without credentials), branches `90.74%`; `npx playwright test`: `24 passed, 1 skipped (1.0m)` with the seeded calendar failure visible on the dashboard and axe clean.
+- **M5**: `vitest run --coverage`: `83 passed | 1 skipped`, branches `90.38%` (G5 restart/no-duplicate, G6 backoff→failed→dashboard, webhook signature); `npx playwright test`: `24 passed, 1 skipped (57.1s)`.

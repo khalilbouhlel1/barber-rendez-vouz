@@ -24,6 +24,7 @@ function isServiceAccountJson(value: string): boolean {
 const baseSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_PATH: z.string().min(1).default('.data/barber.db'),
+  BACKUP_DIR: z.string().min(1).default('backups'),
   PUBLIC_BASE_URL: z.url().default('http://localhost:3000'),
   SHOP_TIMEZONE: z
     .string()
@@ -76,6 +77,7 @@ export type WhatsAppConfig =
 export type Config = {
   nodeEnv: 'development' | 'test' | 'production';
   databasePath: string;
+  backupDir: string;
   publicBaseUrl: string;
   shopTimezone: string;
   shopCountryCallingCode: string;
@@ -128,6 +130,7 @@ function toConfig(data: z.infer<typeof baseSchema>): Config {
   return {
     nodeEnv: data.NODE_ENV,
     databasePath: data.DATABASE_PATH,
+    backupDir: data.BACKUP_DIR,
     publicBaseUrl: data.PUBLIC_BASE_URL.replace(/\/$/, ''),
     shopTimezone: data.SHOP_TIMEZONE,
     shopCountryCallingCode: data.SHOP_COUNTRY_CALLING_CODE,
