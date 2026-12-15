@@ -23,6 +23,8 @@ npm ci
 cp .env.example .env.local   # then fill the values below
 npm run hash-password -- "a-strong-password"   # put the output in ADMIN_PASSWORD_HASH
 npm run dev
+# or a fast production-like preview (recommended once you are done editing):
+npm run preview
 ```
 
 The database is created and migrated on boot (`src/instrumentation-node.ts`), with demo services,

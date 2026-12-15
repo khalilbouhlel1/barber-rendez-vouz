@@ -33,6 +33,11 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
   const messages = await getMessages();
+  const clientMessages = Object.fromEntries(
+    ['common', 'book'].flatMap((namespace) =>
+      messages[namespace] ? [[namespace, messages[namespace]]] : [],
+    ),
+  );
   const t = await getTranslations('footer');
   const tc = await getTranslations('common');
   const config = getConfig();
@@ -40,7 +45,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   return (
     <html lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       <body className="flex min-h-dvh flex-col bg-stone-50 text-stone-900 antialiased">
-        <NextIntlClientProvider messages={messages}>
+        <NextIntlClientProvider messages={clientMessages}>
           <a
             href="#main"
             className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2"

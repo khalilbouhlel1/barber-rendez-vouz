@@ -246,6 +246,12 @@ Every default or choice the brief did not state, with the reason.
 43. **Playwright and Lighthouse use the installed system Chrome** (`channel: 'chrome'` /
     chrome-launcher) because the Playwright Chromium download failed in this environment; CI
     should install the pinned browser instead.
+44. **Only the `common` and `book` message namespaces are sent to client components.** The whole
+    catalog was serialized by `NextIntlClientProvider` on every page; trimming it cut the HTML
+    payload by 17-22% (e.g. `/fr/book` 26.1 KB → 20.8 KB).
+45. **`npm run preview` (build + start) is the fast path.** Measured warm totals: production
+    16-31 ms TTFB (13-29 ms) vs dev 140-166 ms, and dev pays 1.2-3.2 s on a route's first visit for
+    on-demand compilation. `next dev` remains for editing only.
 
 ## [MILESTONES]
 
