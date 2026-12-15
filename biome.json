@@ -11,6 +11,7 @@
       "!drizzle",
       "!.data",
       "!public/qr",
+      "!.github/modernize",
       "!next-env.d.ts"
     ]
   },
