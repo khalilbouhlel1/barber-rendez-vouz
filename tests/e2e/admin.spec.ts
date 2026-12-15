@@ -63,9 +63,7 @@ for (const locale of ['fr', 'ar'] as const) {
       if (item.path === '/admin') {
         await expect(page.getByText('Sync Test').first()).toBeVisible();
         await expect(
-          page
-            .getByText(locale === 'ar' ? 'فشل تذكير واتساب' : 'Rappel WhatsApp en échec')
-            .first(),
+          page.getByText(locale === 'ar' ? 'فشل تذكير واتساب' : 'Rappel WhatsApp en échec').first(),
         ).toBeVisible();
       }
       await expectNoSeriousA11yViolations(page);

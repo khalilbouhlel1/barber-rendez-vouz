@@ -1,0 +1,24 @@
+[Unit]
+Description=Barber booking app
+After=network.target
+
+[Service]
+Type=simple
+User=barber
+Group=barber
+WorkingDirectory=/opt/barber
+EnvironmentFile=/etc/barber/barber.env
+# Adjust the node path if Node 26 LTS is installed elsewhere.
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -p 3000
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/barber/.data /opt/barber/backups
+
+[Install]
+WantedBy=multi-user.target

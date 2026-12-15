@@ -93,6 +93,7 @@ src/
     fetch.ts                  shared FetchLike type for injectable HTTP
     format.ts                 locale-aware dates/times, Western digits in Arabic
     log.ts                    pino async transport, phone masking, error helper
+    maintenance.ts            nightly anonymize + online backup + 14-day retention + restore
     phone.ts                  E.164 normalization with shop calling code
     rate-limit.ts             fixed-window in-memory limiter
     request.ts                client IP behind the reverse proxy
@@ -104,6 +105,14 @@ src/
   messages/{fr,ar}.json       translations (key parity enforced by a unit test)
   proxy.ts                    next-intl routing + nonce-based CSP
 scripts/qr.ts                 printable SVG + PNG QR for PUBLIC_BASE_URL
+scripts/backup.ts             manual nightly maintenance run
+scripts/restore-backup.ts     validated restore into DATABASE_PATH
+scripts/load-smoke.ts         concurrent HTTP smoke against a running server
+scripts/lighthouse.mjs        mobile Lighthouse gate (perf 90+, a11y 100)
+deploy/Caddyfile              automatic HTTPS reverse proxy
+deploy/barber.service         systemd unit with SIGTERM graceful shutdown
+deploy/deploy.sh              build + restart on the VPS
+README.md                     setup, env, Google/WhatsApp, deploy, backup/restore, barber guide
 drizzle/                      generated SQL migrations
 tests/
   unit/                       vitest domain/unit tests (time, DST, G1, G2, schedule, bookings, rate limit)
@@ -139,7 +148,7 @@ are listed in [DECISIONS].
 | --- | --- | --- |
 | Google Calendar sync | code complete; live sync unverified | Google service account + calendar sharing with the service account email (external) |
 | WhatsApp reminders | code complete; live send/webhook unverified | WhatsApp number/token/template approval (external); manual wa.me fallback works |
-| Deploy, backup, README | next | milestone M6; production host and domain (external) |
+| Production deployment | pending | production host and domain (external) |
 | Real shop data | pending | barber's real working hours, haircut list, phone and name (external input) |
 
 ## [OUT OF SCOPE]
@@ -233,6 +242,19 @@ Every default or choice the brief did not state, with the reason.
     but one reminder row per booking (unique `booking_id`) prevents duplicates in the queue.
 37. **Webhook rejects unsigned requests** with 403 before parsing; delivery statuses are logged by
     message id and status only, never message content.
+38. **Nightly maintenance** checks every 10 minutes and runs once per shop-local day after 03:00;
+    a server started later that day runs it on boot (idempotent, retention prunes duplicates).
+39. **Backups are named in UTC** (`barber-<ISO>.db`), the 14 newest are kept, and an existing backup
+    is never overwritten (timestamped names).
+40. **Anonymization happens before the backup** so backup files do not resurrect deleted PII; the
+    retention cutoff is 365 days.
+41. **Restore requires the service to be stopped.** The command validates SQLite integrity and the
+    presence of the salon tables before copying, and removes stale `-wal`/`-shm` files.
+42. **Deployment is a single Node process** under systemd behind Caddy (automatic HTTPS), with
+    `SIGTERM` stopping workers after in-flight jobs finish.
+43. **Playwright and Lighthouse use the installed system Chrome** (`channel: 'chrome'` /
+    chrome-launcher) because the Playwright Chromium download failed in this environment; CI
+    should install the pinned browser instead.
 
 ## [MILESTONES]
 
@@ -244,3 +266,4 @@ Verified in this session (summary lines from the actual runs):
 - **M3**: `npx playwright test`: `24 passed, 1 skipped (1.7m)` including G7's literal 401, walk-in create/move/cancel and services/closures/settings edits; `vitest`: `58 passed`.
 - **M4**: `vitest run --coverage`: `68 passed | 1 skipped` (Google live smoke skipped without credentials), branches `90.74%`; `npx playwright test`: `24 passed, 1 skipped (1.0m)` with the seeded calendar failure visible on the dashboard and axe clean.
 - **M5**: `vitest run --coverage`: `83 passed | 1 skipped`, branches `90.38%` (G5 restart/no-duplicate, G6 backoff→failed→dashboard, webhook signature); `npx playwright test`: `24 passed, 1 skipped (57.1s)`.
+- **M6**: `npm run verify`: typecheck + `biome check` + `87 passed | 1 skipped` with branches `90.32%` + `✓ Compiled successfully` + `24 passed, 1 skipped (1.2m)`. Load smoke: `requests=100 errors=0 statuses={"200":100} p50=72ms p95=279ms`. Lighthouse mobile: `/fr/book` `performance=100 accessibility=100`, `/ar/book` `performance=99 accessibility=100`. Backup/restore commands exercised end to end.

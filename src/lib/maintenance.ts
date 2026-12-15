@@ -3,7 +3,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { anonymizeOldBookings } from '@/domain/schedule';
 import { getConfig } from './config';
-import { getDbHandle, type DbHandle } from './db';
+import { type DbHandle, getDbHandle } from './db';
 import { logger } from './log';
 import { formatDateInZone, formatTimeInZone } from './time';
 import { startLoop, type WorkerHandle } from './worker';
@@ -45,8 +45,8 @@ export async function runNightlyMaintenance(
 
   const anonymized = anonymizeOldBookings(handle.db, cutoff);
   mkdirSync(directory, { recursive: true });
-  await handle.sqlite.backup(path.join(directory, backupFileName(now)));
   const backupPath = path.join(directory, backupFileName(now));
+  await handle.sqlite.backup(backupPath);
   const pruned = pruneBackups(directory);
   logger.info({ backupPath, anonymized, pruned: pruned.length }, 'nightly maintenance');
   return { backupPath, anonymized, pruned };
@@ -57,15 +57,12 @@ export type RestoreResult = { ok: true; target: string } | { ok: false; error: s
 /** Validates a backup and copies it over DATABASE_PATH. The app must be stopped. */
 export function restoreBackup(source: string, target: string): RestoreResult {
   if (!existsSync(source)) return { ok: false, error: `Backup introuvable : ${source}` };
-  let check: Database.Database;
+  let check: Database.Database | null = null;
   try {
     check = new Database(source, { readonly: true, fileMustExist: true });
-  } catch (error) {
-    return { ok: false, error: `Fichier SQLite invalide : ${String(error)}` };
-  }
-  try {
     const integrity = check.pragma('integrity_check', { simple: true });
-    if (integrity !== 'ok') return { ok: false, error: `Intégrité invalide : ${String(integrity)}` };
+    if (integrity !== 'ok')
+      return { ok: false, error: `Intégrité invalide : ${String(integrity)}` };
     const tables = check
       .prepare("select name from sqlite_master where type = 'table'")
       .all()
@@ -73,8 +70,10 @@ export function restoreBackup(source: string, target: string): RestoreResult {
     if (!tables.includes('bookings') || !tables.includes('services')) {
       return { ok: false, error: 'Le fichier ne ressemble pas à une base du salon.' };
     }
+  } catch (error) {
+    return { ok: false, error: `Fichier SQLite invalide : ${String(error)}` };
   } finally {
-    check.close();
+    check?.close();
   }
 
   mkdirSync(path.dirname(path.resolve(target)), { recursive: true });

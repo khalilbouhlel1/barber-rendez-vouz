@@ -36,6 +36,8 @@ export async function registerNode(): Promise<void> {
     const { startReminderWorker } = await import('@/domain/reminders');
     workers.push(startReminderWorker());
   }
+  const { startMaintenanceWorker } = await import('@/lib/maintenance');
+  workers.push(startMaintenanceWorker());
   globalForWorkers.__barberWorkers = workers;
 
   if (config.nodeEnv === 'production') {

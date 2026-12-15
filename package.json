@@ -22,9 +22,10 @@
     "db:seed": "tsx scripts/seed.ts",
     "qr": "tsx scripts/qr.ts",
     "backup": "tsx scripts/backup.ts",
+    "backup:restore": "tsx scripts/restore-backup.ts",
     "hash-password": "tsx scripts/hash-password.ts",
     "e2e:prepare": "tsx scripts/prepare-e2e.ts",
-    "lighthouse": "tsx scripts/lighthouse.ts",
+    "lighthouse": "node scripts/lighthouse.mjs",
     "load-smoke": "tsx scripts/load-smoke.ts",
     "verify": "npm run typecheck && npm run lint && npm run test:coverage && npm run build && npm run test:e2e"
   },
