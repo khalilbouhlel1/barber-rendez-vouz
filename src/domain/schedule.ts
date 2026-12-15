@@ -41,7 +41,7 @@ const SETTING_KEYS: Record<keyof BusinessSettings, string> = {
   slotGridMinutes: 'slot_grid_minutes',
 };
 
-const SETTING_RANGES: Record<keyof BusinessSettings, { min: number; max: number }> = {
+export const SETTING_RANGES: Record<keyof BusinessSettings, { min: number; max: number }> = {
   bufferMinutes: { min: 0, max: 60 },
   minNoticeMinutes: { min: 0, max: 7 * 24 * 60 },
   horizonDays: { min: 1, max: 365 },

@@ -8,6 +8,7 @@ import {
   deleteService,
   ensureSeedData,
   getSettings,
+  listBookingsOnWeekday,
   listClosures,
   listHours,
   listServices,
@@ -16,6 +17,7 @@ import {
   updateService,
   updateSetting,
 } from '@/domain/schedule';
+import { weekdayOfDate } from '@/lib/time';
 import { createTestDb } from '../helpers/db';
 
 const NOW = new Date('2026-06-15T08:00:00.000Z');
@@ -144,6 +146,15 @@ describe('schedule domain', () => {
     ensureSeedData(handle.db);
     expect(listServices(handle.db)).toHaveLength(3);
     expect(listHours(handle.db)).toHaveLength(6);
+  });
+
+  it('lists future bookings of a weekday for the conflict display', () => {
+    const booking = book('2026-06-16', '11:00');
+    const tuesday = weekdayOfDate('2026-06-16');
+    expect(listBookingsOnWeekday(handle.db, tuesday, NOW).map((row) => row.id)).toEqual([
+      booking.id,
+    ]);
+    expect(listBookingsOnWeekday(handle.db, weekdayOfDate('2026-06-17'), NOW)).toHaveLength(0);
   });
 
   it('anonymizes old bookings once, keeping the rows', () => {

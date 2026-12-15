@@ -5,22 +5,21 @@ import { z } from 'zod';
 import { cancelBookingByToken, createBooking, moveBooking } from '@/domain/bookings';
 import {
   addClosure,
+  type BusinessSettings,
   createService,
   deleteService,
   removeClosure,
   setHours,
   updateService,
   updateSetting,
-  type BusinessSettings,
 } from '@/domain/schedule';
-import { requireAdmin } from '@/lib/auth';
+import { logoutAdmin, requireAdmin } from '@/lib/auth';
 import { getConfig } from '@/lib/config';
 import { getDb } from '@/lib/db';
 import { logger, maskPhone } from '@/lib/log';
 import { zonedTimeToUtc } from '@/lib/time';
 
 export async function logoutAction(locale: string): Promise<void> {
-  const { logoutAdmin } = await import('@/lib/auth');
   await logoutAdmin();
   logger.info({ event: 'admin_logout' }, 'admin logged out');
   redirect(`/${locale}/admin/login`);
@@ -54,10 +53,7 @@ const manualBookingSchema = z.object({
   consent: z.boolean(),
 });
 
-export async function createManualBookingAction(
-  locale: string,
-  formData: FormData,
-): Promise<void> {
+export async function createManualBookingAction(locale: string, formData: FormData): Promise<void> {
   await requireAdmin();
   const parsed = manualBookingSchema.safeParse({
     serviceId: formData.get('serviceId'),
@@ -132,10 +128,7 @@ export async function moveBookingAction(locale: string, formData: FormData): Pro
   redirect(adminUrl(locale, '', { date, message: 'moved' }));
 }
 
-export async function cancelAdminBookingAction(
-  locale: string,
-  formData: FormData,
-): Promise<void> {
+export async function cancelAdminBookingAction(locale: string, formData: FormData): Promise<void> {
   await requireAdmin();
   const token = String(formData.get('token') ?? '');
   const date = String(formData.get('date') ?? '');

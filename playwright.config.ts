@@ -18,18 +18,26 @@ export default defineConfig({
   },
   projects: [
     {
+      name: 'setup',
+      testMatch: /auth\.setup\.ts/,
+    },
+    {
       name: 'mobile-360',
       use: {
         ...devices['Pixel 7'],
         viewport: { width: 360, height: 800 },
+        storageState: '.data/playwright-auth.json',
       },
+      dependencies: ['setup'],
     },
     {
       name: 'desktop',
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1280, height: 800 },
+        storageState: '.data/playwright-auth.json',
       },
+      dependencies: ['setup'],
     },
   ],
   webServer: {

@@ -1,6 +1,6 @@
 import { scryptSync, timingSafeEqual } from 'node:crypto';
-import { cookies } from 'next/headers';
 import { getIronSession, type IronSession, type SessionOptions } from 'iron-session';
+import { cookies } from 'next/headers';
 import { unauthorized } from 'next/navigation';
 import { getConfig } from './config';
 

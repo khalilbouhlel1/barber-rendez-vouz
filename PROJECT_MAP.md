@@ -66,8 +66,13 @@ src/
       calendar/route.ts       .ics download for the client
     [locale]/privacy/         privacy notice fr/ar
     [locale]/not-found.tsx    404 without data leaks
-    [locale]/admin/           barber area (M3)
-    [locale]/unauthorized.tsx 401 boundary (M3)
+    [locale]/admin/           barber area
+      login/                  password login (rate limited 5/15min per IP)
+      (dashboard)/            protected: 401 without a sealed session
+        page.tsx              today's agenda, walk-in, move, cancel, tomorrow wa.me list
+        services|hours|settings/  editable shop configuration
+        actions.ts            all barber mutations (server actions)
+    [locale]/unauthorized.tsx 401 boundary
     globals.css               Tailwind 4 theme, brand palette, focus styles
     api/health/route.ts       DB-backed health check, no PII
   components/
@@ -125,7 +130,6 @@ are listed in [DECISIONS].
 
 | Feature | Status | Blocking item |
 | --- | --- | --- |
-| Barber auth + dashboard | next | milestone M3 |
 | Google Calendar sync | pending | milestone M4 + Google service account and calendar sharing (external) |
 | WhatsApp reminders | pending | milestone M5 + WhatsApp number/token/template approval (external) or manual wa.me mode |
 | Deploy, backup, README | next | milestone M6; production host and domain (external) |
@@ -190,3 +194,21 @@ Every default or choice the brief did not state, with the reason.
     `api` routes remain the WhatsApp webhook and health check.
 22. **Dev-only `.env.local`** holds a demo password hash (`barber-dev-pass`) and a random session
     secret; it is gitignored and never deployed.
+23. **G7 is literal**: Next's `unauthorized()` renders `[locale]/unauthorized.tsx` with HTTP 401
+    (`experimental.authInterrupts`). Server actions also re-check the session.
+24. **Admin e2e logs in once** through a Playwright setup project and shares the sealed cookie via
+    `storageState`; the wrong-password test adds one attempt, staying under the 5/15-minute limit.
+25. **Destructive admin actions use `<details>` confirmation** (no client JS) and the agenda is
+    today-first on mobile. Settings changed in the dashboard are stored in the `settings` table.
+26. **Walk-in bookings may be created outside opening hours and past the phone cap** (decision 11);
+    the overlap rule still applies absolutely.
+27. **E2E database is rebuilt per run** by `scripts/prepare-e2e.ts` (migrations + idempotent seed).
+
+## [MILESTONES]
+
+Verified in this session (summary lines from the actual runs):
+
+- **M0**: `vitest`: `Test Files 2 passed (2) · Tests 11 passed (11)`; `next build`: `✓ Compiled successfully`; `biome check`: `Checked 26 files ... No fixes applied`.
+- **M1**: `vitest run --coverage`: `Tests 55 passed (55)`, domain `100%` lines / `93.6%` branches. G1 is a real two-process race on one SQLite file; G2 is the slot matrix (hours, closure, past, overlap, duration, horizon, notice, DST).
+- **M2**: `npx playwright test`: `12 passed (29.9s)` across fr/ar and 360px/desktop, including axe and the cancel-once/404 checks.
+- **M3**: `npx playwright test`: `24 passed, 1 skipped (1.7m)` including G7's literal 401, walk-in create/move/cancel and services/closures/settings edits; `vitest`: `58 passed`.
