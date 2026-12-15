@@ -51,34 +51,51 @@ covered by an automated test.
 
 ## [ARCHITECTURE]
 
-Milestone M1:
+Milestone M2:
 
 ```
 src/
   app/
-    [locale]/layout.tsx       root layout, fr/ar + RTL, fonts, CSP nonce consumers
-    [locale]/page.tsx         public home
+    [locale]/layout.tsx       root layout, fr/ar + RTL, fonts, header/footer, CSP nonce consumers
+    [locale]/page.tsx         public home: services + opening hours
+    [locale]/book/            server-rendered booking wizard (service -> day -> slot -> details)
+      actions.ts              validated server action: rate limit, honeypot, createBooking
+      booking-details-form.tsx single client component (useActionState, field errors)
+    [locale]/booking/[token]/ confirmation, cancel-once, too-late phone fallback
+      actions.ts              client cancel server action
+      calendar/route.ts       .ics download for the client
+    [locale]/privacy/         privacy notice fr/ar
+    [locale]/not-found.tsx    404 without data leaks
+    [locale]/admin/           barber area (M3)
+    [locale]/unauthorized.tsx 401 boundary (M3)
     globals.css               Tailwind 4 theme, brand palette, focus styles
     api/health/route.ts       DB-backed health check, no PII
   components/
     locale-switcher.tsx       visible language toggle (cookie persisted by next-intl)
+    ltr.tsx                   <bdi dir="ltr"> for phones/times inside RTL
   db/schema.ts                Drizzle SQLite schema
   domain/
     bookings.ts               slots, create/cancel/move, overlap rules, phone cap, agenda queries
     schedule.ts               services/hours/closures CRUD, settings, conflict guards, retention
   i18n/                       next-intl routing, request config, navigation
   lib/
+    auth.ts                   sealed admin session + scrypt verification (M3)
     config.ts                 typed env config (zod), boot validation
     db.ts                     SQLite (WAL, busy_timeout), Drizzle, migrations
+    format.ts                 locale-aware dates/times, Western digits in Arabic
     log.ts                    pino async transport, phone masking, error helper
     phone.ts                  E.164 normalization with shop calling code
+    rate-limit.ts             fixed-window in-memory limiter
+    request.ts                client IP behind the reverse proxy
     time.ts                   shop-timezone <-> UTC conversion, DST-safe day boundaries
-  instrumentation.ts          boot: config validation + migrations (workers later)
-  messages/{fr,ar}.json       translations
+  instrumentation.ts          boot: config validation, migrations, idempotent seed
+  messages/{fr,ar}.json       translations (key parity enforced by a unit test)
   proxy.ts                    next-intl routing + nonce-based CSP
+scripts/qr.ts                 printable SVG + PNG QR for PUBLIC_BASE_URL
 drizzle/                      generated SQL migrations
 tests/
-  unit/                       vitest domain/unit tests (time, DST, G1, G2, schedule, bookings)
+  unit/                       vitest domain/unit tests (time, DST, G1, G2, schedule, bookings, rate limit)
+  e2e/                        Playwright: booking/cancel, 404, axe, fr+ar, 360px+desktop
   helpers/                    in-memory DB and multi-process booking worker
   setup.ts                    deterministic test env
 ```
@@ -108,7 +125,6 @@ are listed in [DECISIONS].
 
 | Feature | Status | Blocking item |
 | --- | --- | --- |
-| Public booking UI + QR + confirmation/cancel | next | milestone M2 |
 | Barber auth + dashboard | next | milestone M3 |
 | Google Calendar sync | pending | milestone M4 + Google service account and calendar sharing (external) |
 | WhatsApp reminders | pending | milestone M5 + WhatsApp number/token/template approval (external) or manual wa.me mode |
@@ -158,3 +174,19 @@ Every default or choice the brief did not state, with the reason.
     that skip midnight.
 15. **Schedule guards take an injectable `now`** (defaulting to the real clock) so the conflict
     rules are deterministically testable.
+16. **Booking wizard is server-rendered** and driven by query params (service → day → slot), with a
+    single client component for the details form (`useActionState`) so field errors stay tied to
+    fields without losing typed values. Keep client JS minimal.
+17. **Password hash format is `scrypt:<salt>:<hash>`.** Next's env loader performs `$VAR`
+    interpolation even on values supplied by the process environment, which corrupts
+    `$`-separated hashes in production; base64 never contains `:`.
+18. **Playwright uses the installed system Chrome (`channel: 'chrome'`).** The Chromium CDN
+    download failed with ECONNRESET/ENOTFOUND in this environment; CI can install Playwright's
+    browser instead.
+19. **Arabic uses `ar-TN-u-nu-latn`** so numerals stay Western in both languages; times and phone
+    numbers are wrapped in `<bdi dir="ltr">`.
+20. **QR code encodes `PUBLIC_BASE_URL`** (root), which redirects to the detected/default locale.
+21. **`.ics` download lives at `/[locale]/booking/[token]/calendar`** (route handler) so the only
+    `api` routes remain the WhatsApp webhook and health check.
+22. **Dev-only `.env.local`** holds a demo password hash (`barber-dev-pass`) and a random session
+    secret; it is gitignored and never deployed.

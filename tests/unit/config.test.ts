@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadConfig } from '@/lib/config';
 
 const secrets = {
-  ADMIN_PASSWORD_HASH: 'scrypt$c2FsdA==$aGFzaA==',
+  ADMIN_PASSWORD_HASH: 'scrypt:c2FsdA==:aGFzaA==',
   SESSION_SECRET: 'x'.repeat(32),
 };
 

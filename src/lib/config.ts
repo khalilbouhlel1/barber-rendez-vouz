@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const E164 = /^\+[1-9]\d{7,14}$/;
-export const SCRYPT_HASH = /^scrypt\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$/;
+export const SCRYPT_HASH = /^scrypt:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/;
 
 function isValidTimeZone(timeZone: string): boolean {
   try {
@@ -37,7 +37,7 @@ const baseSchema = z.object({
   SHOP_NAME: z.string().min(1).default('Barber'),
   ADMIN_PASSWORD_HASH: z
     .string()
-    .regex(SCRYPT_HASH, 'ADMIN_PASSWORD_HASH must be scrypt$<salt>$<hash>')
+    .regex(SCRYPT_HASH, 'ADMIN_PASSWORD_HASH must be scrypt:<salt>:<hash>')
     .optional(),
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters').optional(),
   GOOGLE_SERVICE_ACCOUNT_JSON: z
@@ -57,7 +57,7 @@ const baseSchema = z.object({
 const bootSchema = baseSchema.extend({
   ADMIN_PASSWORD_HASH: z
     .string()
-    .regex(SCRYPT_HASH, 'ADMIN_PASSWORD_HASH must be scrypt$<salt>$<hash>'),
+    .regex(SCRYPT_HASH, 'ADMIN_PASSWORD_HASH must be scrypt:<salt>:<hash>'),
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
 });
 

@@ -1,0 +1,56 @@
+import { defineConfig, devices } from '@playwright/test';
+
+const PORT = 3100;
+
+export default defineConfig({
+  testDir: './tests/e2e',
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  reporter: [['list']],
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    channel: 'chrome',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+  },
+  projects: [
+    {
+      name: 'mobile-360',
+      use: {
+        ...devices['Pixel 7'],
+        viewport: { width: 360, height: 800 },
+      },
+    },
+    {
+      name: 'desktop',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 800 },
+      },
+    },
+  ],
+  webServer: {
+    command: `npm run e2e:prepare && npm run start -- -p ${PORT}`,
+    url: `http://localhost:${PORT}/api/health`,
+    reuseExistingServer: false,
+    timeout: 240_000,
+    stdout: 'ignore',
+    stderr: 'pipe',
+    env: {
+      NODE_ENV: 'production',
+      DATABASE_PATH: '.data/e2e.db',
+      PUBLIC_BASE_URL: `http://localhost:${PORT}`,
+      SHOP_TIMEZONE: 'Africa/Tunis',
+      SHOP_COUNTRY_CALLING_CODE: '+216',
+      SHOP_PHONE: '+21612345678',
+      SHOP_NAME: 'Salon E2E',
+      ADMIN_PASSWORD_HASH:
+        'scrypt:gS311xvwZthDio44KABWdw==:JBPvTyBWrUnSjByb/2gbDls2HmrrNRHgswv8Cm+KGSPb67qTSPy/UvuVJTt8H5J4S/ylZ2UwG+G2PLtYslQjLA==',
+      SESSION_SECRET: 'e2e-session-secret-at-least-32-characters-long',
+      LOG_LEVEL: 'error',
+    },
+  },
+});

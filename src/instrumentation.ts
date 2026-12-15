@@ -8,6 +8,7 @@ export async function register(): Promise<void> {
   const config = getConfig();
   const { logger } = await import('@/lib/log');
   const { runMigrations } = await import('@/lib/db');
+  const { getDb } = await import('@/lib/db');
 
   logger.info(
     {
@@ -18,4 +19,6 @@ export async function register(): Promise<void> {
     'server boot',
   );
   runMigrations();
+  const { ensureSeedData } = await import('@/domain/schedule');
+  ensureSeedData(getDb());
 }

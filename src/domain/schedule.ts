@@ -354,6 +354,21 @@ export function getHoursForWeekday(db: DbExecutor, weekday: number): OpeningHour
   return db.select().from(hours).where(eq(hours.weekday, weekday)).get();
 }
 
+export function listBookingsOnWeekday(
+  db: DbExecutor,
+  weekday: number,
+  now: Date = new Date(),
+): Booking[] {
+  const timeZone = getConfig().shopTimezone;
+  return db
+    .select()
+    .from(bookings)
+    .where(and(eq(bookings.status, 'confirmed'), gte(bookings.startAt, now.toISOString())))
+    .orderBy(asc(bookings.startAt))
+    .all()
+    .filter((booking) => weekdayOfDate(formatDateInZone(booking.startAt, timeZone)) === weekday);
+}
+
 export function anonymizeOldBookings(db: DbExecutor, cutoffIso: string): number {
   const result = db
     .update(bookings)

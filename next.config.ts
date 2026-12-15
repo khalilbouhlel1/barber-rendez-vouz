@@ -8,6 +8,9 @@ const isProduction = process.env.NODE_ENV === 'production';
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ['better-sqlite3', 'pino'],
+  experimental: {
+    authInterrupts: true,
+  },
   async headers() {
     const headers = [
       { key: 'X-Content-Type-Options', value: 'nosniff' },

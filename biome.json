@@ -10,6 +10,7 @@
       "!test-results",
       "!drizzle",
       "!.data",
+      "!public/qr",
       "!next-env.d.ts"
     ]
   },
