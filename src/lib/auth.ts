@@ -72,14 +72,18 @@ export async function requireSuperAdmin(): Promise<User> {
   return current.user;
 }
 
-export async function login(email: string, password: string): Promise<boolean> {
+export async function authenticate(email: string, password: string): Promise<User | null> {
   const normalized = email.trim().toLowerCase();
   const user = getDb().select().from(users).where(eq(users.email, normalized)).get();
   const ok = user ? await verifyPassword(user.passwordHash, password) : false;
   if (!ok || !user) {
     logger.warn({ event: 'login_failed' }, 'login failed');
-    return false;
+    return null;
   }
+  return user;
+}
+
+export async function startSessionForUser(user: User): Promise<void> {
   const session = await getAdminSession();
   session.userId = user.id;
   session.shopId = user.shopId ?? null;
@@ -88,6 +92,12 @@ export async function login(email: string, password: string): Promise<boolean> {
   session.loggedInAt = Date.now();
   await session.save();
   logger.info({ userId: user.id, shopId: user.shopId ?? null, role: user.role }, 'login succeeded');
+}
+
+export async function login(email: string, password: string): Promise<boolean> {
+  const user = await authenticate(email, password);
+  if (!user) return false;
+  await startSessionForUser(user);
   return true;
 }
 
