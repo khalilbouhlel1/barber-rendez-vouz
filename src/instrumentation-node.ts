@@ -15,22 +15,12 @@ export async function registerNode(): Promise<void> {
   globalForWorkers.__barberBooted = true;
 
   const config = getConfig();
-  logger.info(
-    {
-      timezone: config.shopTimezone,
-      calendar: config.google ? 'on' : 'off',
-    },
-    'server boot',
-  );
+  logger.info({ timezone: config.shopTimezone }, 'server boot');
   runMigrations();
-  const { ensureSeedData } = await import('@/domain/schedule');
-  ensureSeedData(getDb());
+  const { ensureBootstrap } = await import('@/domain/shops');
+  await ensureBootstrap(getDb(), config);
 
   const workers: Array<{ stop: () => Promise<void> }> = [];
-  if (config.google) {
-    const { startCalendarWorker } = await import('@/domain/calendar');
-    workers.push(startCalendarWorker());
-  }
   const { startMaintenanceWorker } = await import('@/lib/maintenance');
   workers.push(startMaintenanceWorker());
   globalForWorkers.__barberWorkers = workers;

@@ -1,8 +1,8 @@
-export type AppLocale = 'fr' | 'ar';
+export type AppLocale = 'fr' | 'ar-TN';
 
 /** Western digits in both languages, as required. */
 export function intlLocale(locale: AppLocale): string {
-  return locale === 'ar' ? 'ar-TN-u-nu-latn' : 'fr-TN';
+  return locale.startsWith('ar') ? 'ar-TN-u-nu-latn' : 'fr-TN';
 }
 
 export function formatDate(iso: string, locale: AppLocale, timeZone: string): string {

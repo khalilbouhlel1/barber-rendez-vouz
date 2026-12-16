@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_PASSWORD } from './support';
+import { E2E_EMAIL, E2E_PASSWORD } from './support';
 
 async function expectNoSeriousA11yViolations(page: Page): Promise<void> {
   await expect(page).toHaveTitle(/\S/);
@@ -17,18 +17,22 @@ async function expectNoSeriousA11yViolations(page: Page): Promise<void> {
   ).toEqual([]);
 }
 
-const pages = (locale: 'fr' | 'ar') =>
+const pages = (locale: 'fr' | 'ar-TN') =>
   locale === 'fr'
     ? [
         { path: '/admin', heading: 'Agenda' },
+        { path: '/admin/add', heading: 'Ajouter' },
+        { path: '/admin/shop', heading: 'Mon salon' },
         { path: '/admin/services', heading: 'Prestations' },
         { path: '/admin/hours', heading: 'Horaires' },
         { path: '/admin/settings', heading: 'Réglages' },
       ]
     : [
-        { path: '/admin', heading: 'المواعيد' },
+        { path: '/admin', heading: 'الرونديفوات' },
+        { path: '/admin/add', heading: 'زيد رونديفو' },
+        { path: '/admin/shop', heading: 'الصالون متاعي' },
         { path: '/admin/services', heading: 'الخدمات' },
-        { path: '/admin/hours', heading: 'أوقات العمل' },
+        { path: '/admin/hours', heading: 'أوقات الخدمة' },
         { path: '/admin/settings', heading: 'الإعدادات' },
       ];
 
@@ -48,67 +52,50 @@ test('login rejects a wrong password', async ({ browser }) => {
   const page = await context.newPage();
   await page.goto('/fr/admin/login');
   await expectNoSeriousA11yViolations(page);
+  await page.locator('#email').fill(E2E_EMAIL);
   await page.locator('#password').fill(`${E2E_PASSWORD}-wrong`);
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await expect(page.getByText('Mot de passe incorrect.', { exact: true })).toBeVisible();
   await context.close();
 });
 
-for (const locale of ['fr', 'ar'] as const) {
+for (const locale of ['fr', 'ar-TN'] as const) {
   test(`admin pages render in ${locale}`, async ({ page }) => {
     for (const item of pages(locale)) {
       await page.goto(`/${locale}${item.path}`);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(item.heading);
-      await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
+      await expect(page.locator('html')).toHaveAttribute(
+        'dir',
+        locale.startsWith('ar') ? 'rtl' : 'ltr',
+      );
       if (item.path === '/admin') {
         await expect(page.getByText('Sync Test').first()).toBeVisible();
-        await expect(page.getByTestId('call-client').first()).toBeVisible();
       }
       await expectNoSeriousA11yViolations(page);
     }
   });
 }
 
-test('manual walk-in: create, move and cancel', async ({ page }) => {
+test('manual walk-in: create from Add tab and cancel from Today', async ({ page }) => {
   const stamp = Date.now();
   const name = `Walk-in ${stamp}`;
   const phone = `+216${String(stamp).slice(-8)}`;
-  const target = new Date(Date.now() + 40 * 86_400_000);
-  const date = target.toISOString().slice(0, 10);
-  const hour = 9 + (stamp % 7);
 
-  await page.goto('/fr/admin');
-  await page.locator('details').filter({ hasText: 'Ajouter un client' }).locator('summary').click();
+  await page.goto('/fr/admin/add');
+  await page.getByTestId('day-chip').nth(1).click();
+  await page.getByTestId('slot-chip').first().click();
   await page.locator('#walkin-name').fill(name);
   await page.locator('#walkin-phone').fill(phone);
-  await page.locator('#walkin-datetime').fill(`${date}T${String(hour).padStart(2, '0')}:00`);
   await page.getByRole('button', { name: 'Créer le rendez-vous' }).click();
   await expect(page.getByText('Rendez-vous créé.')).toBeVisible();
 
   const card = page.getByTestId('agenda-item').filter({ hasText: name });
   await expect(card).toHaveCount(1);
-
-  await card.getByText('Déplacer', { exact: true }).click();
-  await card
-    .locator('input[name="startLocal"]')
-    .fill(`${date}T${String(hour + 1).padStart(2, '0')}:00`);
-  await card.getByRole('button', { name: 'Déplacer le rendez-vous' }).click();
-  await expect(page.getByText('Rendez-vous déplacé.')).toBeVisible();
-  await expect(
-    page
-      .getByTestId('agenda-item')
-      .filter({ hasText: name })
-      .getByText(`${hour + 1}:00`, {
-        exact: false,
-      }),
-  ).toBeVisible();
-
-  const movedCard = page.getByTestId('agenda-item').filter({ hasText: name });
-  await movedCard.getByText('Annuler', { exact: true }).click();
-  await movedCard.getByRole('button', { name: 'Confirmer l’annulation' }).click();
+  await card.getByText('Annuler', { exact: true }).click();
+  await card.getByRole('button', { name: 'Confirmer l’annulation' }).click();
   await expect(page.getByText('Rendez-vous annulé.')).toBeVisible();
   await expect(
-    page.getByTestId('agenda-item').filter({ hasText: name }).getByText('✕ Annulé'),
+    page.getByTestId('agenda-item').filter({ hasText: name }).getByText('Annulé'),
   ).toBeVisible();
 });
 

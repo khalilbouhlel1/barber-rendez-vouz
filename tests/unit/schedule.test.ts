@@ -2,17 +2,17 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bookings } from '@/db/schema';
 import { createBooking } from '@/domain/bookings';
 import {
-  addClosure,
+  addBlockedDay,
   anonymizeOldBookings,
   createService,
   deleteService,
-  ensureSeedData,
   getSettings,
+  listBlockedTimes,
   listBookingsOnWeekday,
-  listClosures,
   listHours,
   listServices,
-  removeClosure,
+  removeBlockedTime,
+  seedShopData,
   setHours,
   updateService,
   updateSetting,
@@ -38,6 +38,7 @@ function book(date = '2026-06-16', time = '11:00', phone = '+21612345678') {
   const result = createBooking(
     handle.db,
     {
+      shopId: 1,
       serviceId: 1,
       startAt,
       clientName: 'Ali Test',
@@ -52,108 +53,140 @@ function book(date = '2026-06-16', time = '11:00', phone = '+21612345678') {
 
 describe('schedule domain', () => {
   it('seeds services, opening hours and settings once', () => {
-    expect(listServices(handle.db)).toHaveLength(3);
-    expect(listHours(handle.db)).toHaveLength(6);
-    expect(getSettings(handle.db).bufferMinutes).toBe(5);
+    expect(listServices(handle.db, 1)).toHaveLength(3);
+    expect(listHours(handle.db, 1)).toHaveLength(6);
+    expect(getSettings(handle.db, 1).bufferMinutes).toBe(5);
   });
 
   it('validates service durations and supports CRUD', () => {
     expect(
-      createService(handle.db, { nameFr: 'Coupe', nameAr: 'حلاقة', minutes: 20 }),
+      createService(handle.db, 1, { nameFr: 'Coupe', nameAr: 'حلاقة', minutes: 20 }),
     ).toMatchObject({ ok: false });
-    expect(createService(handle.db, { nameFr: 'A', nameAr: 'ب', minutes: 15 })).toMatchObject({
+    expect(
+      createService(handle.db, 1, { nameFr: 'Coupe', nameAr: 'حلاقة', minutes: 30, price: -5 }),
+    ).toMatchObject({ ok: false });
+    expect(createService(handle.db, 1, { nameFr: 'A', nameAr: 'ب', minutes: 15 })).toMatchObject({
       ok: false,
     });
     expect(
-      createService(handle.db, { nameFr: 'Coupe', nameAr: 'حلاقة', minutes: 5 }),
+      createService(handle.db, 1, { nameFr: 'Coupe', nameAr: 'حلاقة', minutes: 5 }),
     ).toMatchObject({
       ok: false,
     });
     expect(
-      createService(handle.db, { nameFr: 'Coupe', nameAr: 'حلاقة', minutes: 300 }),
+      createService(handle.db, 1, { nameFr: 'Coupe', nameAr: 'حلاقة', minutes: 300 }),
     ).toMatchObject({ ok: false });
-    const created = createService(handle.db, {
+    const created = createService(handle.db, 1, {
       nameFr: 'Coupe enfant',
       nameAr: 'حلاقة أطفال',
       minutes: 15,
     });
     if (!created.ok) throw new Error(created.error);
-    expect(listServices(handle.db)).toHaveLength(4);
+    expect(listServices(handle.db, 1)).toHaveLength(4);
 
-    const updated = updateService(handle.db, created.service.id, {
+    const updated = updateService(handle.db, 1, created.service.id, {
       nameFr: 'Coupe enfant',
       nameAr: 'حلاقة أطفال',
       minutes: 30,
       active: false,
     });
     expect(updated.ok).toBe(true);
-    expect(listServices(handle.db, { activeOnly: true })).toHaveLength(3);
+    expect(listServices(handle.db, 1, { activeOnly: true })).toHaveLength(3);
 
-    expect(deleteService(handle.db, created.service.id)).toEqual({ ok: true });
+    expect(deleteService(handle.db, 1, created.service.id)).toEqual({ ok: true });
     book();
-    expect(deleteService(handle.db, 1)).toMatchObject({ ok: false });
+    expect(deleteService(handle.db, 1, 1)).toMatchObject({ ok: false });
   });
 
   it('blocks an hours change that would strand existing bookings', () => {
     const booking = book('2026-06-16', '11:00');
-    const blocked = setHours(handle.db, 2, '13:00', '19:00', { now: NOW });
+    const blocked = setHours(handle.db, 1, 2, '13:00', '19:00', {
+      now: NOW,
+      timeZone: 'Africa/Tunis',
+    });
     expect(blocked).toMatchObject({ ok: false });
     if (!blocked.ok) expect(blocked.conflicts.map((c) => c.id)).toContain(booking.id);
 
-    expect(setHours(handle.db, 2, '09:00', '20:00', { now: NOW })).toEqual({ ok: true });
-    expect(setHours(handle.db, 2, '20:00', '09:00', { now: NOW })).toMatchObject({ ok: false });
-    expect(setHours(handle.db, 2, '9h', '20:00', { now: NOW })).toMatchObject({ ok: false });
-    expect(setHours(handle.db, 9, '09:00', '20:00', { now: NOW })).toMatchObject({ ok: false });
-    const closed = setHours(handle.db, 2, null, null, { now: NOW });
+    expect(
+      setHours(handle.db, 1, 2, '09:00', '20:00', { now: NOW, timeZone: 'Africa/Tunis' }),
+    ).toEqual({ ok: true });
+    expect(
+      setHours(handle.db, 1, 2, '20:00', '09:00', { now: NOW, timeZone: 'Africa/Tunis' }),
+    ).toMatchObject({ ok: false });
+    expect(
+      setHours(handle.db, 1, 2, '9h', '20:00', { now: NOW, timeZone: 'Africa/Tunis' }),
+    ).toMatchObject({ ok: false });
+    expect(
+      setHours(handle.db, 1, 9, '09:00', '20:00', { now: NOW, timeZone: 'Africa/Tunis' }),
+    ).toMatchObject({ ok: false });
+    const closed = setHours(handle.db, 1, 2, null, null, { now: NOW, timeZone: 'Africa/Tunis' });
     expect(closed).toMatchObject({ ok: false });
-    expect(setHours(handle.db, 3, null, null, { now: NOW })).toEqual({ ok: true });
+    expect(setHours(handle.db, 1, 3, null, null, { now: NOW, timeZone: 'Africa/Tunis' })).toEqual({
+      ok: true,
+    });
   });
 
   it('blocks closures over existing bookings and never auto-cancels', () => {
     const booking = book('2026-06-16', '11:00');
-    const blocked = addClosure(handle.db, '2026-06-16', 'Congé', { now: NOW });
+    const blocked = addBlockedDay(handle.db, 1, '2026-06-16', 'Congé', {
+      now: NOW,
+      timeZone: 'Africa/Tunis',
+    });
     expect(blocked).toMatchObject({ ok: false });
     if (!blocked.ok) expect(blocked.conflicts[0]?.id).toBe(booking.id);
 
-    const created = addClosure(handle.db, '2026-06-17', 'Formation', { now: NOW });
+    const created = addBlockedDay(handle.db, 1, '2026-06-17', 'Formation', {
+      now: NOW,
+      timeZone: 'Africa/Tunis',
+    });
     expect(created.ok).toBe(true);
-    expect(listClosures(handle.db)).toHaveLength(1);
-    expect(addClosure(handle.db, '2026-06-17', 'Doublon', { now: NOW })).toMatchObject({
+    expect(listBlockedTimes(handle.db, 1)).toHaveLength(1);
+    expect(
+      addBlockedDay(handle.db, 1, '2026-06-17', 'Doublon', { now: NOW, timeZone: 'Africa/Tunis' }),
+    ).toMatchObject({
       ok: false,
     });
-    expect(addClosure(handle.db, 'not-a-date', '', { now: NOW })).toMatchObject({ ok: false });
-    expect(listClosures(handle.db, { fromDate: '2026-06-18' })).toHaveLength(0);
-    if (created.ok) removeClosure(handle.db, created.closure.id);
-    expect(listClosures(handle.db)).toHaveLength(0);
+    expect(
+      addBlockedDay(handle.db, 1, 'not-a-date', '', { now: NOW, timeZone: 'Africa/Tunis' }),
+    ).toMatchObject({ ok: false });
+    expect(listBlockedTimes(handle.db, 1, { fromIso: '2026-06-18T00:00:00.000Z' })).toHaveLength(0);
+    if (created.ok) removeBlockedTime(handle.db, 1, created.blockedTime.id);
+    expect(listBlockedTimes(handle.db, 1)).toHaveLength(0);
   });
 
   it('validates settings updates', () => {
-    expect(updateSetting(handle.db, 'bufferMinutes', 10)).toMatchObject({ ok: true });
-    expect(getSettings(handle.db).bufferMinutes).toBe(10);
-    expect(updateSetting(handle.db, 'bufferMinutes', -1)).toMatchObject({ ok: false });
-    expect(updateSetting(handle.db, 'slotGridMinutes', 7)).toMatchObject({ ok: false });
-    expect(updateSetting(handle.db, 'slotGridMinutes', 10)).toMatchObject({ ok: true });
+    expect(updateSetting(handle.db, 1, 'bufferMinutes', 10)).toMatchObject({ ok: true });
+    expect(getSettings(handle.db, 1).bufferMinutes).toBe(10);
+    expect(updateSetting(handle.db, 1, 'bufferMinutes', -1)).toMatchObject({ ok: false });
+    expect(updateSetting(handle.db, 1, 'slotGridMinutes', 7)).toMatchObject({ ok: false });
+    expect(updateSetting(handle.db, 1, 'slotGridMinutes', 10)).toMatchObject({ ok: true });
 
     handle.sqlite
       .prepare('update settings set value = ? where key = ?')
       .run('not-a-number', 'buffer_minutes');
-    expect(getSettings(handle.db).bufferMinutes).toBe(5);
+    expect(getSettings(handle.db, 1).bufferMinutes).toBe(5);
+
+    handle.sqlite.prepare('delete from settings where key = ?').run('buffer_minutes');
+    expect(updateSetting(handle.db, 1, 'bufferMinutes', 7)).toMatchObject({ ok: true });
+    expect(getSettings(handle.db, 1).bufferMinutes).toBe(7);
   });
 
   it('does not duplicate seed data when run twice', () => {
-    ensureSeedData(handle.db);
-    ensureSeedData(handle.db);
-    expect(listServices(handle.db)).toHaveLength(3);
-    expect(listHours(handle.db)).toHaveLength(6);
+    seedShopData(handle.db, 1);
+    seedShopData(handle.db, 1);
+    expect(listServices(handle.db, 1)).toHaveLength(3);
+    expect(listHours(handle.db, 1)).toHaveLength(6);
   });
 
   it('lists future bookings of a weekday for the conflict display', () => {
     const booking = book('2026-06-16', '11:00');
     const tuesday = weekdayOfDate('2026-06-16');
-    expect(listBookingsOnWeekday(handle.db, tuesday, NOW).map((row) => row.id)).toEqual([
-      booking.id,
-    ]);
-    expect(listBookingsOnWeekday(handle.db, weekdayOfDate('2026-06-17'), NOW)).toHaveLength(0);
+    expect(
+      listBookingsOnWeekday(handle.db, 1, tuesday, 'Africa/Tunis', NOW).map((row) => row.id),
+    ).toEqual([booking.id]);
+    expect(
+      listBookingsOnWeekday(handle.db, 1, weekdayOfDate('2026-06-17'), 'Africa/Tunis', NOW),
+    ).toHaveLength(0);
   });
 
   it('anonymizes old bookings once, keeping the rows', () => {
@@ -161,12 +194,13 @@ describe('schedule domain', () => {
       .insert(bookings)
       .values({
         id: 'old-booking',
+        shopId: 1,
         serviceId: 1,
         startAt: '2024-01-10T09:00:00.000Z',
         endAt: '2024-01-10T09:30:00.000Z',
         clientName: 'Vieux Client',
         clientPhone: '+21698765432',
-        token: 'old-token',
+        cancelToken: 'old-token',
         createdVia: 'client',
         createdAt: '2024-01-01T00:00:00.000Z',
       })

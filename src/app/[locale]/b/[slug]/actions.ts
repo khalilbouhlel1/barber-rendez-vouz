@@ -4,7 +4,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { createBooking } from '@/domain/bookings';
-import { getConfig } from '@/lib/config';
+import { getShopBySlug } from '@/domain/shops';
 import { getDb } from '@/lib/db';
 import { logger, maskPhone } from '@/lib/log';
 import { rateLimit } from '@/lib/rate-limit';
@@ -22,10 +22,13 @@ const bookingSchema = z.object({
 
 export async function createBookingAction(
   locale: string,
+  slug: string,
   _previous: BookingFormState,
   formData: FormData,
 ): Promise<BookingFormState> {
-  const config = getConfig();
+  const shop = getShopBySlug(getDb(), slug);
+  if (!shop) return { error: 'invalid' };
+
   const parsed = bookingSchema.safeParse({
     serviceId: formData.get('serviceId'),
     startAt: formData.get('startAt'),
@@ -35,40 +38,34 @@ export async function createBookingAction(
   });
 
   if (!parsed.success) {
-    logger.warn({ reason: 'invalid_form' }, 'booking form rejected');
+    logger.warn({ shopId: shop.id, reason: 'invalid_form' }, 'booking form rejected');
     return { error: 'invalid' };
   }
   if (parsed.data.website) {
-    logger.warn({ reason: 'honeypot' }, 'booking form rejected');
+    logger.warn({ shopId: shop.id, reason: 'honeypot' }, 'booking form rejected');
     return { error: 'invalid' };
   }
 
   const ip = clientIp(await headers());
   const limit = rateLimit(`booking:${ip}`, 5, 3_600_000);
   if (!limit.ok) {
-    logger.warn({ reason: 'rate_limited' }, 'booking form rate limited');
+    logger.warn({ shopId: shop.id, reason: 'rate_limited' }, 'booking form rate limited');
     return { error: 'rate_limited' };
   }
 
-  const result = createBooking(
-    getDb(),
-    {
-      serviceId: parsed.data.serviceId,
-      startAt: parsed.data.startAt,
-      clientName: parsed.data.clientName,
-      clientPhone: parsed.data.clientPhone,
-      via: 'client',
-    },
-    {
-      now: new Date(),
-      timeZone: config.shopTimezone,
-      callingCode: config.shopCountryCallingCode,
-    },
-  );
+  const result = createBooking(getDb(), {
+    shopId: shop.id,
+    serviceId: parsed.data.serviceId,
+    startAt: parsed.data.startAt,
+    clientName: parsed.data.clientName,
+    clientPhone: parsed.data.clientPhone,
+    via: 'client',
+  });
 
   if (!result.ok) {
     logger.info(
       {
+        shopId: shop.id,
         reason: result.error,
         serviceId: parsed.data.serviceId,
         startAt: parsed.data.startAt,
@@ -85,15 +82,5 @@ export async function createBookingAction(
     return { error: result.error, field };
   }
 
-  logger.info(
-    {
-      bookingId: result.booking.id,
-      serviceId: result.booking.serviceId,
-      startAt: result.booking.startAt,
-      via: result.booking.createdVia,
-      phone: maskPhone(result.booking.clientPhone),
-    },
-    'booking created',
-  );
-  redirect(`/${locale}/booking/${result.booking.token}`);
+  redirect(`/${locale}/b/${slug}/booking/${result.booking.cancelToken}`);
 }

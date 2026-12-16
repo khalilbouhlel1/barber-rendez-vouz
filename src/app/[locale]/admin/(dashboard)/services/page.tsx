@@ -1,5 +1,6 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { listServices } from '@/domain/schedule';
+import { requireBarber } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { deleteServiceAction, saveServiceAction } from '../actions';
 
@@ -13,8 +14,9 @@ type Props = {
 export default async function AdminServicesPage({ params, searchParams }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
+  const { shop } = await requireBarber();
   const t = await getTranslations('admin');
-  const services = listServices(getDb());
+  const services = listServices(getDb(), shop.id);
   const query = await searchParams;
   const message = query.message && MESSAGES.has(query.message) ? query.message : undefined;
 
@@ -23,14 +25,14 @@ export default async function AdminServicesPage({ params, searchParams }: Props)
       <h1 className="text-3xl font-semibold tracking-tight">{t('services')}</h1>
 
       {message ? (
-        <p className="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-900">
+        <p className="rounded-lg border border-success bg-surface px-4 py-3 text-sm text-success">
           {message === 'saved' ? t('serviceSaved') : t('serviceDeleted')}
         </p>
       ) : null}
       {query.error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900"
+          className="rounded-lg border border-danger bg-surface px-4 py-3 text-sm text-danger"
         >
           {query.error === 'in_use' ? t('serviceInUse') : t('invalidRequest')}
         </p>
@@ -38,7 +40,7 @@ export default async function AdminServicesPage({ params, searchParams }: Props)
 
       <section
         aria-labelledby="new-service-title"
-        className="rounded-card border border-stone-200 bg-white p-4"
+        className="rounded-card border border-line bg-surface p-4"
       >
         <h2 id="new-service-title" className="text-lg font-semibold">
           {t('newService')}
@@ -57,7 +59,7 @@ export default async function AdminServicesPage({ params, searchParams }: Props)
               required
               minLength={2}
               maxLength={60}
-              className="min-h-11 rounded-lg border border-stone-300 px-3 py-2"
+              className="min-h-11 rounded-lg border border-line px-3 py-2"
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -71,7 +73,7 @@ export default async function AdminServicesPage({ params, searchParams }: Props)
               minLength={2}
               maxLength={60}
               dir="rtl"
-              className="min-h-11 rounded-lg border border-stone-300 px-3 py-2"
+              className="min-h-11 rounded-lg border border-line px-3 py-2"
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -87,12 +89,25 @@ export default async function AdminServicesPage({ params, searchParams }: Props)
               step={15}
               required
               defaultValue={30}
-              className="min-h-11 rounded-lg border border-stone-300 px-3 py-2"
+              className="min-h-11 rounded-lg border border-line px-3 py-2"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="new-price" className="text-sm font-medium">
+              {t('price')}
+            </label>
+            <input
+              id="new-price"
+              name="price"
+              type="number"
+              min={0}
+              step={1}
+              className="min-h-11 rounded-lg border border-line px-3 py-2"
             />
           </div>
           <button
             type="submit"
-            className="mt-auto inline-flex min-h-11 items-center justify-center rounded-full bg-brand-700 px-5 font-semibold text-white hover:bg-brand-800"
+            className="mt-auto inline-flex min-h-11 items-center justify-center rounded-full bg-ink px-5 font-semibold text-bg hover:opacity-90"
           >
             {t('save')}
           </button>
@@ -105,7 +120,7 @@ export default async function AdminServicesPage({ params, searchParams }: Props)
         </h2>
         <ul className="mt-3 flex flex-col gap-3">
           {services.map((service) => (
-            <li key={service.id} className="rounded-card border border-stone-200 bg-white p-4">
+            <li key={service.id} className="rounded-card border border-line bg-surface p-4">
               <form
                 action={saveServiceAction.bind(null, locale)}
                 className="grid gap-3 sm:grid-cols-2"
@@ -122,7 +137,7 @@ export default async function AdminServicesPage({ params, searchParams }: Props)
                     required
                     minLength={2}
                     maxLength={60}
-                    className="min-h-11 rounded-lg border border-stone-300 px-3 py-2"
+                    className="min-h-11 rounded-lg border border-line px-3 py-2"
                   />
                 </div>
                 <div className="flex flex-col gap-1">
@@ -137,7 +152,7 @@ export default async function AdminServicesPage({ params, searchParams }: Props)
                     minLength={2}
                     maxLength={60}
                     dir="rtl"
-                    className="min-h-11 rounded-lg border border-stone-300 px-3 py-2"
+                    className="min-h-11 rounded-lg border border-line px-3 py-2"
                   />
                 </div>
                 <div className="flex flex-col gap-1">
@@ -153,7 +168,21 @@ export default async function AdminServicesPage({ params, searchParams }: Props)
                     step={15}
                     defaultValue={service.minutes}
                     required
-                    className="min-h-11 rounded-lg border border-stone-300 px-3 py-2"
+                    className="min-h-11 rounded-lg border border-line px-3 py-2"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label htmlFor={`price-${service.id}`} className="text-sm font-medium">
+                    {t('price')}
+                  </label>
+                  <input
+                    id={`price-${service.id}`}
+                    name="price"
+                    type="number"
+                    min={0}
+                    step={1}
+                    defaultValue={service.price ?? ''}
+                    className="min-h-11 rounded-lg border border-line px-3 py-2"
                   />
                 </div>
                 <div className="flex items-end gap-3">
@@ -172,21 +201,21 @@ export default async function AdminServicesPage({ params, searchParams }: Props)
                   </label>
                   <button
                     type="submit"
-                    className="ms-auto inline-flex min-h-11 items-center justify-center rounded-full bg-stone-900 px-5 font-semibold text-white hover:bg-stone-800"
+                    className="ms-auto inline-flex min-h-11 items-center justify-center rounded-full bg-ink px-5 font-semibold text-bg hover:opacity-90"
                   >
                     {t('save')}
                   </button>
                 </div>
               </form>
               <details className="mt-3">
-                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-red-800">
+                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-danger">
                   {t('delete')}
                 </summary>
                 <form action={deleteServiceAction.bind(null, locale)} className="mt-2">
                   <input type="hidden" name="id" value={service.id} />
                   <button
                     type="submit"
-                    className="inline-flex min-h-11 items-center justify-center rounded-full border border-red-300 px-4 text-sm font-semibold text-red-800 hover:bg-red-50"
+                    className="inline-flex min-h-11 items-center justify-center rounded-full border border-danger px-4 text-sm font-semibold text-danger hover:bg-surface-2"
                   >
                     {t('deleteService')}
                   </button>

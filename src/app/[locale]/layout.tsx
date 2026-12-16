@@ -1,5 +1,7 @@
-import '@fontsource-variable/inter';
-import '@fontsource-variable/noto-sans-arabic';
+import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource/ibm-plex-sans-arabic/400.css';
+import '@fontsource/ibm-plex-sans-arabic/500.css';
+import '@fontsource/ibm-plex-sans-arabic/600.css';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { hasLocale, NextIntlClientProvider } from 'next-intl';
@@ -34,7 +36,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   setRequestLocale(locale);
   const messages = await getMessages();
   const clientMessages = Object.fromEntries(
-    ['common', 'book'].flatMap((namespace) =>
+    ['common', 'book', 'admin'].flatMap((namespace) =>
       messages[namespace] ? [[namespace, messages[namespace]]] : [],
     ),
   );
@@ -43,45 +45,45 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   const config = getConfig();
 
   return (
-    <html lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-      <body className="flex min-h-dvh flex-col bg-stone-50 text-stone-900 antialiased">
+    <html lang={locale} dir={locale.startsWith('ar') ? 'rtl' : 'ltr'} suppressHydrationWarning>
+      <body className="flex min-h-dvh flex-col bg-bg text-ink antialiased">
         <NextIntlClientProvider messages={clientMessages}>
           <a
             href="#main"
-            className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2"
+            className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50 focus:rounded-control focus:border focus:border-line focus:bg-surface focus:px-4 focus:py-2"
           >
             {tc('skipToContent')}
           </a>
-          <header className="border-b border-stone-200 bg-white/80">
-            <div className="mx-auto flex min-h-16 w-full max-w-3xl items-center justify-between gap-4 px-4">
+          <header className="border-b border-line bg-bg">
+            <div className="mx-auto flex min-h-16 w-full max-w-[960px] items-center justify-between gap-4 px-5">
               <Link
                 href="/"
-                className="inline-flex min-h-11 items-center rounded text-lg font-semibold tracking-tight text-stone-900"
+                className="inline-flex min-h-11 items-center rounded font-latin text-lg font-semibold tracking-wordmark text-ink"
               >
-                {config.shopName}
+                {tc('appName')}
               </Link>
               <LocaleSwitcher />
             </div>
           </header>
-          <main id="main" className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
+          <main id="main" className="mx-auto w-full max-w-[960px] flex-1 px-5 py-6">
             {children}
           </main>
-          <footer className="border-t border-stone-200 bg-white">
-            <div className="mx-auto flex min-h-14 w-full max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm text-stone-600">
+          <footer className="border-t border-line bg-bg">
+            <div className="mx-auto flex min-h-14 w-full max-w-[960px] flex-wrap items-center justify-between gap-3 px-5 py-3 text-caption text-muted">
               <span>
-                © {new Date().getFullYear()} {config.shopName}
+                © {new Date().getFullYear()} {tc('appName')}
               </span>
               <nav className="flex items-center gap-4" aria-label={t('contact')}>
                 <Link
                   href="/privacy"
-                  className="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
+                  className="inline-flex min-h-11 items-center underline-offset-4 hover:text-ink hover:underline"
                 >
                   {t('privacy')}
                 </Link>
                 {config.shopPhone ? (
                   <a
                     href={`tel:${config.shopPhone}`}
-                    className="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
+                    className="inline-flex min-h-11 items-center underline-offset-4 hover:text-ink hover:underline"
                   >
                     <Ltr>{config.shopPhone}</Ltr>
                   </a>

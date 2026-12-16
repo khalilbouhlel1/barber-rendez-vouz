@@ -5,7 +5,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ensureSeedData } from '@/domain/schedule';
+import { shops } from '@/db/schema';
+import { seedShopData } from '@/domain/schedule';
 import { openDb } from '@/lib/db';
 
 const execFileAsync = promisify(execFile);
@@ -22,7 +23,15 @@ describe('G1: concurrent booking requests', () => {
     dbPath = path.join(directory, 'test.db');
     const { db, sqlite } = openDb(dbPath);
     migrate(db, { migrationsFolder: path.join(process.cwd(), 'drizzle') });
-    ensureSeedData(db);
+    db.update(shops)
+      .set({
+        name: 'Salon Test',
+        timezone: 'Africa/Tunis',
+        countryCallingCode: '+216',
+        paidUntil: '9999-12-31T00:00:00.000Z',
+      })
+      .run();
+    seedShopData(db, 1);
     sqlite.close();
   });
 

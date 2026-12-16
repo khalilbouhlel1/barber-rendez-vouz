@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import ar from '@/messages/ar.json';
+import ar from '@/messages/ar-TN.json';
 import fr from '@/messages/fr.json';
 
 function flattenKeys(value: Record<string, unknown>, prefix = ''): string[] {

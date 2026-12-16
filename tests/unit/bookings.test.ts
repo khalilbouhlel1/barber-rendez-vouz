@@ -10,7 +10,7 @@ import {
   listUpcomingBookings,
   moveBooking,
 } from '@/domain/bookings';
-import { addClosure, setHours } from '@/domain/schedule';
+import { addBlockedDay, setHours } from '@/domain/schedule';
 import { createTestDb } from '../helpers/db';
 
 const NOW = new Date('2026-06-15T08:00:00.000Z');
@@ -19,7 +19,6 @@ const OPTIONS = {
   now: NOW,
   timeZone: TZ,
   callingCode: '+216',
-  calendarEnabled: false,
 };
 
 let handle: ReturnType<typeof createTestDb>;
@@ -42,6 +41,7 @@ function create(overrides: Partial<Parameters<typeof createBooking>[1]> = {}, mo
       clientPhone: '+21612345678',
       via: 'client',
       ...overrides,
+      shopId: overrides.shopId ?? 1,
     },
     { ...OPTIONS, ...more },
   );
@@ -49,11 +49,21 @@ function create(overrides: Partial<Parameters<typeof createBooking>[1]> = {}, mo
 
 describe('G2: slot engine', () => {
   it('offers only grid slots inside opening hours, honouring minimum notice', () => {
-    const slots = getAvailableSlots(handle.db, { serviceId: 1, date: '2026-06-16', now: NOW });
+    const slots = getAvailableSlots(handle.db, {
+      shopId: 1,
+      serviceId: 1,
+      date: '2026-06-16',
+      now: NOW,
+    });
     expect(slots.length).toBeGreaterThan(0);
     expect(slots[0]?.label).toBe('09:00');
     expect(slots.at(-1)?.label).toBe('18:30');
-    const todaySlots = getAvailableSlots(handle.db, { serviceId: 1, date: '2026-06-15', now: NOW });
+    const todaySlots = getAvailableSlots(handle.db, {
+      shopId: 1,
+      serviceId: 1,
+      date: '2026-06-15',
+      now: NOW,
+    });
     expect(todaySlots[0]?.label).toBe('11:00');
     for (const slot of slots) {
       expect(new Date(slot.startAt).getTime()).toBeGreaterThanOrEqual(
@@ -65,31 +75,37 @@ describe('G2: slot engine', () => {
   });
 
   it('never offers past days, closed days, closures or inactive services', () => {
-    expect(getAvailableSlots(handle.db, { serviceId: 1, date: '2026-06-14', now: NOW })).toEqual(
-      [],
-    );
-    expect(getAvailableSlots(handle.db, { serviceId: 1, date: '2026-06-21', now: NOW })).toEqual(
-      [],
-    );
-    addClosure(handle.db, '2026-06-17', 'Congé');
-    expect(getAvailableSlots(handle.db, { serviceId: 1, date: '2026-06-17', now: NOW })).toEqual(
-      [],
-    );
+    expect(
+      getAvailableSlots(handle.db, { shopId: 1, serviceId: 1, date: '2026-06-14', now: NOW }),
+    ).toEqual([]);
+    expect(
+      getAvailableSlots(handle.db, { shopId: 1, serviceId: 1, date: '2026-06-21', now: NOW }),
+    ).toEqual([]);
+    addBlockedDay(handle.db, 1, '2026-06-17', 'Congé', { now: NOW, timeZone: 'Africa/Tunis' });
+    expect(
+      getAvailableSlots(handle.db, { shopId: 1, serviceId: 1, date: '2026-06-17', now: NOW }),
+    ).toEqual([]);
   });
 
   it('respects the booking horizon', () => {
     expect(
-      getAvailableSlots(handle.db, { serviceId: 1, date: '2026-07-15', now: NOW }).length,
+      getAvailableSlots(handle.db, { shopId: 1, serviceId: 1, date: '2026-07-15', now: NOW })
+        .length,
     ).toBeGreaterThan(0);
-    expect(getAvailableSlots(handle.db, { serviceId: 1, date: '2026-07-16', now: NOW })).toEqual(
-      [],
-    );
+    expect(
+      getAvailableSlots(handle.db, { shopId: 1, serviceId: 1, date: '2026-07-16', now: NOW }),
+    ).toEqual([]);
   });
 
   it('excludes slots that would overlap a booking, including the buffer', () => {
     const first = create({ startAt: '2026-06-16T10:00:00.000Z' });
     expect(first.ok).toBe(true);
-    const slots = getAvailableSlots(handle.db, { serviceId: 1, date: '2026-06-16', now: NOW });
+    const slots = getAvailableSlots(handle.db, {
+      shopId: 1,
+      serviceId: 1,
+      date: '2026-06-16',
+      now: NOW,
+    });
     expect(slots.map((s) => s.label)).not.toContain('11:00');
     expect(slots.map((s) => s.label)).not.toContain('11:30');
     expect(slots.map((s) => s.label)).toContain('11:45');
@@ -104,13 +120,19 @@ describe('G2: slot engine', () => {
   });
 
   it('accounts for the service duration at the end of the day', () => {
-    const slots = getAvailableSlots(handle.db, { serviceId: 2, date: '2026-06-16', now: NOW });
+    const slots = getAvailableSlots(handle.db, {
+      shopId: 1,
+      serviceId: 2,
+      date: '2026-06-16',
+      now: NOW,
+    });
     expect(slots.at(-1)?.label).toBe('18:15');
   });
 
   it('skips nonexistent wall times on the spring-forward day', () => {
-    setHours(handle.db, 0, '00:00', '06:00');
+    setHours(handle.db, 1, 0, '00:00', '06:00', { timeZone: 'Europe/Paris' });
     const slots = getAvailableSlots(handle.db, {
+      shopId: 1,
       serviceId: 1,
       date: '2026-03-29',
       now: new Date('2026-03-01T00:00:00.000Z'),
@@ -123,8 +145,9 @@ describe('G2: slot engine', () => {
   });
 
   it('stays inside opening hours on the fall-back day', () => {
-    setHours(handle.db, 0, '00:00', '06:00');
+    setHours(handle.db, 1, 0, '00:00', '06:00', { timeZone: 'Europe/Paris' });
     const slots = getAvailableSlots(handle.db, {
+      shopId: 1,
       serviceId: 1,
       date: '2026-10-25',
       now: new Date('2026-10-01T00:00:00.000Z'),
@@ -146,9 +169,8 @@ describe('booking transactions', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.booking.clientPhone).toBe('+21612345678');
-    expect(result.booking.token.length).toBeGreaterThanOrEqual(43);
+    expect(result.booking.cancelToken.length).toBeGreaterThanOrEqual(43);
     expect(result.booking.endAt).toBe('2026-06-16T10:30:00.000Z');
-    expect(result.booking.syncStatus).toBe('skipped');
   });
 
   it('rejects the same slot and overlapping starts', () => {
@@ -178,36 +200,56 @@ describe('booking transactions', () => {
     expect(third).toMatchObject({ ok: false, error: 'phone_limit' });
 
     const firstToken = handle.sqlite
-      .prepare('select token from bookings order by start_at limit 1')
+      .prepare('select cancel_token as token from bookings order by start_at limit 1')
       .get() as { token: string };
-    expect(cancelBookingByToken(handle.db, firstToken.token, { ...OPTIONS, by: 'barber' }).ok).toBe(
-      true,
-    );
+    expect(
+      cancelBookingByToken(
+        handle.db,
+        { shopId: 1, token: firstToken.token },
+        { ...OPTIONS, by: 'barber' },
+      ).ok,
+    ).toBe(true);
     expect(create({ startAt: '2026-06-16T12:00:00.000Z' }).ok).toBe(true);
   });
 
   it('cancels once by token and reports unknown tokens without data', () => {
     const created = create();
     if (!created.ok) throw new Error(created.error);
-    const first = cancelBookingByToken(handle.db, created.booking.token, OPTIONS);
+    const first = cancelBookingByToken(
+      handle.db,
+      { shopId: 1, token: created.booking.cancelToken },
+      OPTIONS,
+    );
     expect(first).toMatchObject({ ok: true, status: 'cancelled' });
-    const second = cancelBookingByToken(handle.db, created.booking.token, OPTIONS);
+    const second = cancelBookingByToken(
+      handle.db,
+      { shopId: 1, token: created.booking.cancelToken },
+      OPTIONS,
+    );
     expect(second).toMatchObject({ ok: true, status: 'already_cancelled' });
-    expect(cancelBookingByToken(handle.db, 'unknown-token', OPTIONS)).toEqual({
-      ok: false,
-      error: 'not_found',
-    });
+    expect(cancelBookingByToken(handle.db, { shopId: 1, token: 'unknown-token' }, OPTIONS)).toEqual(
+      {
+        ok: false,
+        error: 'not_found',
+      },
+    );
   });
 
   it('enforces the client cancel cutoff but not for the barber', () => {
     const created = create({ startAt: '2026-06-15T09:00:00.000Z', via: 'barber' }, { now: NOW });
     if (!created.ok) throw new Error(created.error);
-    expect(cancelBookingByToken(handle.db, created.booking.token, OPTIONS)).toMatchObject({
+    expect(
+      cancelBookingByToken(handle.db, { shopId: 1, token: created.booking.cancelToken }, OPTIONS),
+    ).toMatchObject({
       ok: false,
       error: 'too_late',
     });
     expect(
-      cancelBookingByToken(handle.db, created.booking.token, { ...OPTIONS, by: 'barber' }).ok,
+      cancelBookingByToken(
+        handle.db,
+        { shopId: 1, token: created.booking.cancelToken },
+        { ...OPTIONS, by: 'barber' },
+      ).ok,
     ).toBe(true);
   });
 
@@ -219,7 +261,7 @@ describe('booking transactions', () => {
 
     const moved = moveBooking(
       handle.db,
-      { bookingId: created.booking.id, startAt: '2026-06-16T13:00:00.000Z' },
+      { shopId: 1, bookingId: created.booking.id, startAt: '2026-06-16T13:00:00.000Z' },
       OPTIONS,
     );
     expect(moved).toMatchObject({ ok: true });
@@ -228,16 +270,20 @@ describe('booking transactions', () => {
     expect(
       moveBooking(
         handle.db,
-        { bookingId: created.booking.id, startAt: other.booking.startAt },
+        { shopId: 1, bookingId: created.booking.id, startAt: other.booking.startAt },
         OPTIONS,
       ),
     ).toMatchObject({ ok: false, error: 'slot_taken' });
 
-    cancelBookingByToken(handle.db, created.booking.token, { ...OPTIONS, by: 'barber' });
+    cancelBookingByToken(
+      handle.db,
+      { shopId: 1, token: created.booking.cancelToken },
+      { ...OPTIONS, by: 'barber' },
+    );
     expect(
       moveBooking(
         handle.db,
-        { bookingId: created.booking.id, startAt: '2026-06-16T14:00:00.000Z' },
+        { shopId: 1, bookingId: created.booking.id, startAt: '2026-06-16T14:00:00.000Z' },
         OPTIONS,
       ),
     ).toMatchObject({ ok: false, error: 'cancelled' });
@@ -259,66 +305,47 @@ describe('booking transactions', () => {
   it('lists the agenda for a day and upcoming bookings', () => {
     create({ startAt: '2026-06-16T10:00:00.000Z' });
     create({ startAt: '2026-06-17T10:00:00.000Z', clientPhone: '+21611111111' });
-    expect(listBookingsForDate(handle.db, '2026-06-16', TZ)).toHaveLength(1);
-    expect(listUpcomingBookings(handle.db, NOW)).toHaveLength(2);
+    expect(listBookingsForDate(handle.db, 1, '2026-06-16', TZ)).toHaveLength(1);
+    expect(listUpcomingBookings(handle.db, 1, NOW)).toHaveLength(2);
   });
 
   it('reads a booking by token and id and hides cancelled ones from the agenda', () => {
     const created = create();
     if (!created.ok) throw new Error(created.error);
-    expect(getBookingByToken(handle.db, created.booking.token)?.id).toBe(created.booking.id);
-    expect(getBookingById(handle.db, created.booking.id)?.token).toBe(created.booking.token);
-    expect(getBookingByToken(handle.db, 'nope')).toBeUndefined();
-    expect(getBookingById(handle.db, 'nope')).toBeUndefined();
+    expect(getBookingByToken(handle.db, 1, created.booking.cancelToken)?.id).toBe(
+      created.booking.id,
+    );
+    expect(getBookingById(handle.db, 1, created.booking.id)?.cancelToken).toBe(
+      created.booking.cancelToken,
+    );
+    expect(getBookingByToken(handle.db, 1, 'nope')).toBeUndefined();
+    expect(getBookingById(handle.db, 1, 'nope')).toBeUndefined();
 
-    cancelBookingByToken(handle.db, created.booking.token, { ...OPTIONS, by: 'barber' });
-    expect(listBookingsForDate(handle.db, '2026-06-16', TZ)).toHaveLength(0);
+    cancelBookingByToken(
+      handle.db,
+      { shopId: 1, token: created.booking.cancelToken },
+      { ...OPTIONS, by: 'barber' },
+    );
+    expect(listBookingsForDate(handle.db, 1, '2026-06-16', TZ)).toHaveLength(0);
     expect(
-      listBookingsForDate(handle.db, '2026-06-16', TZ, { includeCancelled: true }),
+      listBookingsForDate(handle.db, 1, '2026-06-16', TZ, { includeCancelled: true }),
     ).toHaveLength(1);
-    expect(listUpcomingBookings(handle.db, NOW)).toHaveLength(0);
+    expect(listUpcomingBookings(handle.db, 1, NOW)).toHaveLength(0);
   });
 
   it('rejects invalid moves and reports unknown bookings', () => {
     const created = create();
     if (!created.ok) throw new Error(created.error);
     expect(
-      moveBooking(handle.db, { bookingId: 'missing', startAt: NOW.toISOString() }, OPTIONS),
+      moveBooking(
+        handle.db,
+        { shopId: 1, bookingId: 'missing', startAt: NOW.toISOString() },
+        OPTIONS,
+      ),
     ).toMatchObject({ ok: false, error: 'not_found' });
     expect(
-      moveBooking(handle.db, { bookingId: created.booking.id, startAt: 'bad' }, OPTIONS),
+      moveBooking(handle.db, { shopId: 1, bookingId: created.booking.id, startAt: 'bad' }, OPTIONS),
     ).toMatchObject({ ok: false, error: 'invalid_start' });
-  });
-
-  it('keeps calendar sync state coherent on create, cancel and move', () => {
-    const pending = create({}, { calendarEnabled: true });
-    if (!pending.ok) throw new Error(pending.error);
-    expect(pending.booking.syncStatus).toBe('pending');
-    const cancelled = cancelBookingByToken(handle.db, pending.booking.token, {
-      ...OPTIONS,
-      by: 'barber',
-      calendarEnabled: true,
-    });
-    expect(cancelled).toMatchObject({ ok: true });
-    if (cancelled.ok) expect(cancelled.booking.syncStatus).toBe('skipped');
-
-    const synced = create({ startAt: '2026-06-16T12:00:00.000Z' }, { calendarEnabled: true });
-    if (!synced.ok) throw new Error(synced.error);
-    handle.db.update(bookings).set({ googleEventId: 'evt-1', syncStatus: 'synced' }).run();
-    const moved = moveBooking(
-      handle.db,
-      { bookingId: synced.booking.id, startAt: '2026-06-16T13:00:00.000Z' },
-      { ...OPTIONS, calendarEnabled: true },
-    );
-    expect(moved).toMatchObject({ ok: true, booking: { syncStatus: 'pending' } });
-    const lateCancel = cancelBookingByToken(handle.db, synced.booking.token, {
-      ...OPTIONS,
-      by: 'barber',
-      calendarEnabled: true,
-    });
-    if (!lateCancel.ok) throw new Error(lateCancel.error);
-    expect(lateCancel.booking.syncStatus).toBe('pending');
-    expect(lateCancel.booking.googleEventId).toBe('evt-1');
   });
 
   it('turns a unique-constraint race into a clean slot-taken error', () => {
@@ -326,8 +353,8 @@ describe('booking transactions', () => {
       CREATE TRIGGER plant_conflict BEFORE INSERT ON bookings
       WHEN NEW.client_name = 'Race Trigger'
       BEGIN
-        INSERT INTO bookings (id, service_id, start_at, end_at, client_name, client_phone, token, status, created_via, sync_status, created_at)
-        VALUES ('planted', NEW.service_id, NEW.start_at, NEW.end_at, 'Planted', '+21699999999', 'planted-token', 'confirmed', 'barber', 'skipped', NEW.created_at);
+        INSERT INTO bookings (id, shop_id, service_id, start_at, end_at, client_name, client_phone, cancel_token, status, created_via, created_at)
+        VALUES ('planted', NEW.shop_id, NEW.service_id, NEW.start_at, NEW.end_at, 'Planted', '+21699999999', 'planted-token', 'confirmed', 'barber', NEW.created_at);
       END;
     `);
     expect(create({ clientName: 'Race Trigger' })).toMatchObject({
@@ -349,10 +376,13 @@ describe('booking transactions', () => {
   });
 
   it('returns no slots for an invalid date or a DST gap at opening time', () => {
-    expect(getAvailableSlots(handle.db, { serviceId: 1, date: 'invalid', now: NOW })).toEqual([]);
-    setHours(handle.db, 0, '02:30', '06:00');
+    expect(
+      getAvailableSlots(handle.db, { shopId: 1, serviceId: 1, date: 'invalid', now: NOW }),
+    ).toEqual([]);
+    setHours(handle.db, 1, 0, '02:30', '06:00', { timeZone: 'Europe/Paris' });
     expect(
       getAvailableSlots(handle.db, {
+        shopId: 1,
         serviceId: 1,
         date: '2026-03-29',
         now: new Date('2026-03-01T00:00:00.000Z'),

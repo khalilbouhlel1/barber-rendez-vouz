@@ -1,7 +1,6 @@
 import { and, asc, eq, gte, inArray, lt, ne, or } from 'drizzle-orm';
-import type { Booking, Closure, OpeningHours, Service } from '@/db/schema';
-import { bookings, closures, hours, services, settings } from '@/db/schema';
-import { getConfig } from '@/lib/config';
+import type { BlockedTime, Booking, OpeningHours, Service } from '@/db/schema';
+import { blockedTimes, bookings, hours, services, settings } from '@/db/schema';
 import type { DbExecutor } from '@/lib/db';
 import {
   addDays,
@@ -55,8 +54,8 @@ function settingKeyToField(key: string): keyof BusinessSettings | null {
   return entry ? (entry[0] as keyof BusinessSettings) : null;
 }
 
-export function getSettings(db: DbExecutor): BusinessSettings {
-  const rows = db.select().from(settings).all();
+export function getSettings(db: DbExecutor, shopId: number): BusinessSettings {
+  const rows = db.select().from(settings).where(eq(settings.shopId, shopId)).all();
   const result = { ...DEFAULT_SETTINGS };
   for (const row of rows) {
     const field = settingKeyToField(row.key);
@@ -72,6 +71,7 @@ export function getSettings(db: DbExecutor): BusinessSettings {
 
 export function updateSetting(
   db: DbExecutor,
+  shopId: number,
   field: keyof BusinessSettings,
   value: number,
 ): { ok: true; settings: BusinessSettings } | { ok: false; error: string } {
@@ -85,52 +85,101 @@ export function updateSetting(
   if (field === 'slotGridMinutes' && value % 5 !== 0) {
     return { ok: false, error: 'Le pas des créneaux doit être un multiple de 5 minutes.' };
   }
-  db.insert(settings)
-    .values({ key: SETTING_KEYS[field], value: String(value) })
-    .onConflictDoUpdate({ target: settings.key, set: { value: String(value) } })
-    .run();
-  return { ok: true, settings: getSettings(db) };
+  const key = SETTING_KEYS[field];
+  const existing = db
+    .select()
+    .from(settings)
+    .where(and(eq(settings.shopId, shopId), eq(settings.key, key)))
+    .get();
+  if (existing) {
+    db.update(settings)
+      .set({ value: String(value) })
+      .where(eq(settings.id, existing.id))
+      .run();
+  } else {
+    db.insert(settings)
+      .values({ shopId, key, value: String(value) })
+      .run();
+  }
+  return { ok: true, settings: getSettings(db, shopId) };
 }
 
-export function ensureSeedData(db: DbExecutor): void {
-  const serviceCount = db.select().from(services).all().length;
+export function seedShopData(db: DbExecutor, shopId: number): void {
+  const serviceCount = db.select().from(services).where(eq(services.shopId, shopId)).all().length;
   if (serviceCount === 0) {
     db.insert(services)
       .values([
-        { nameFr: 'Coupe homme', nameAr: 'حلاقة رجالية', minutes: 30, active: true },
-        { nameFr: 'Coupe + barbe', nameAr: 'حلاقة ولحية', minutes: 45, active: true },
-        { nameFr: 'Barbe', nameAr: 'لحية', minutes: 15, active: true },
+        {
+          shopId,
+          nameFr: 'Coupe homme',
+          nameAr: 'حلاقة رجالية',
+          minutes: 30,
+          price: null,
+          active: true,
+        },
+        {
+          shopId,
+          nameFr: 'Coupe + barbe',
+          nameAr: 'حلاقة ولحية',
+          minutes: 45,
+          price: null,
+          active: true,
+        },
+        { shopId, nameFr: 'Barbe', nameAr: 'لحية', minutes: 15, price: null, active: true },
       ])
       .run();
   }
 
-  const hourCount = db.select().from(hours).all().length;
+  const hourCount = db.select().from(hours).where(eq(hours.shopId, shopId)).all().length;
   if (hourCount === 0) {
     for (const weekday of [1, 2, 3, 4, 5, 6]) {
-      db.insert(hours).values({ weekday, open: '09:00', close: '19:00' }).run();
+      db.insert(hours).values({ shopId, weekday, open: '09:00', close: '19:00' }).run();
     }
   }
 
-  const settingCount = db.select().from(settings).all().length;
+  const settingCount = db.select().from(settings).where(eq(settings.shopId, shopId)).all().length;
   if (settingCount === 0) {
     for (const [field, key] of Object.entries(SETTING_KEYS)) {
       db.insert(settings)
-        .values({ key, value: String(DEFAULT_SETTINGS[field as keyof BusinessSettings]) })
+        .values({
+          shopId,
+          key,
+          value: String(DEFAULT_SETTINGS[field as keyof BusinessSettings]),
+        })
         .run();
     }
   }
 }
 
-export function listServices(db: DbExecutor, options: { activeOnly?: boolean } = {}): Service[] {
-  const query = db.select().from(services).orderBy(asc(services.id));
-  return options.activeOnly ? query.where(eq(services.active, true)).all() : query.all();
+export function listServices(
+  db: DbExecutor,
+  shopId: number,
+  options: { activeOnly?: boolean } = {},
+): Service[] {
+  const conditions = [eq(services.shopId, shopId)];
+  if (options.activeOnly) conditions.push(eq(services.active, true));
+  return db
+    .select()
+    .from(services)
+    .where(and(...conditions))
+    .orderBy(asc(services.id))
+    .all();
 }
 
-export function getService(db: DbExecutor, id: number): Service | undefined {
-  return db.select().from(services).where(eq(services.id, id)).get();
+export function getService(db: DbExecutor, shopId: number, id: number): Service | undefined {
+  return db
+    .select()
+    .from(services)
+    .where(and(eq(services.shopId, shopId), eq(services.id, id)))
+    .get();
 }
 
-type ServiceInput = { nameFr: string; nameAr: string; minutes: number };
+type ServiceInput = {
+  nameFr: string;
+  nameAr: string;
+  minutes: number;
+  price?: number | null;
+};
 
 function validateService(input: ServiceInput): string | null {
   if (input.nameFr.trim().length < 2 || input.nameAr.trim().length < 2) {
@@ -140,11 +189,16 @@ function validateService(input: ServiceInput): string | null {
     return 'La durée doit être entre 15 et 240 minutes.';
   }
   if (input.minutes % 15 !== 0) return 'La durée doit être un multiple de 15 minutes.';
+  const price = input.price ?? null;
+  if (price !== null && (!Number.isInteger(price) || price < 0 || price > 100000)) {
+    return 'Le prix doit être un nombre entier positif.';
+  }
   return null;
 }
 
 export function createService(
   db: DbExecutor,
+  shopId: number,
   input: ServiceInput,
 ): { ok: true; service: Service } | { ok: false; error: string } {
   const error = validateService(input);
@@ -152,9 +206,11 @@ export function createService(
   const service = db
     .insert(services)
     .values({
+      shopId,
       nameFr: input.nameFr.trim(),
       nameAr: input.nameAr.trim(),
       minutes: input.minutes,
+      price: input.price ?? null,
       active: true,
     })
     .returning()
@@ -164,6 +220,7 @@ export function createService(
 
 export function updateService(
   db: DbExecutor,
+  shopId: number,
   id: number,
   input: ServiceInput & { active: boolean },
 ): { ok: true; service: Service } | { ok: false; error: string } {
@@ -175,9 +232,10 @@ export function updateService(
       nameFr: input.nameFr.trim(),
       nameAr: input.nameAr.trim(),
       minutes: input.minutes,
+      price: input.price ?? null,
       active: input.active,
     })
-    .where(eq(services.id, id))
+    .where(and(eq(services.shopId, shopId), eq(services.id, id)))
     .returning()
     .get();
   if (!service) return { ok: false, error: 'Prestation introuvable.' };
@@ -186,21 +244,36 @@ export function updateService(
 
 export function deleteService(
   db: DbExecutor,
+  shopId: number,
   id: number,
 ): { ok: true } | { ok: false; error: string } {
   const used = db
     .select({ id: bookings.id })
     .from(bookings)
-    .where(eq(bookings.serviceId, id))
+    .where(and(eq(bookings.shopId, shopId), eq(bookings.serviceId, id)))
     .limit(1)
     .get();
   if (used) return { ok: false, error: 'Cette prestation est utilisée par des rendez-vous.' };
-  db.delete(services).where(eq(services.id, id)).run();
+  db.delete(services)
+    .where(and(eq(services.shopId, shopId), eq(services.id, id)))
+    .run();
   return { ok: true };
 }
 
-export function listHours(db: DbExecutor): OpeningHours[] {
-  return db.select().from(hours).orderBy(asc(hours.weekday)).all();
+export function listHours(db: DbExecutor, shopId: number): OpeningHours[] {
+  return db.select().from(hours).where(eq(hours.shopId, shopId)).orderBy(asc(hours.weekday)).all();
+}
+
+export function getHoursForWeekday(
+  db: DbExecutor,
+  shopId: number,
+  weekday: number,
+): OpeningHours | undefined {
+  return db
+    .select()
+    .from(hours)
+    .where(and(eq(hours.shopId, shopId), eq(hours.weekday, weekday)))
+    .get();
 }
 
 export type ScheduleConflict = Pick<
@@ -210,14 +283,20 @@ export type ScheduleConflict = Pick<
 
 function getScheduleConflicts(
   db: DbExecutor,
+  shopId: number,
   predicate: (booking: Booking) => boolean,
   now: Date = new Date(),
 ): ScheduleConflict[] {
-  const nowIso = now.toISOString();
   const future = db
     .select()
     .from(bookings)
-    .where(and(eq(bookings.status, 'confirmed'), gte(bookings.startAt, nowIso)))
+    .where(
+      and(
+        eq(bookings.shopId, shopId),
+        eq(bookings.status, 'confirmed'),
+        gte(bookings.startAt, now.toISOString()),
+      ),
+    )
     .orderBy(asc(bookings.startAt))
     .all();
   return future
@@ -234,18 +313,20 @@ function getScheduleConflicts(
 
 export function setHours(
   db: DbExecutor,
+  shopId: number,
   weekday: number,
   open: string | null,
   close: string | null,
-  options: { now?: Date } = {},
+  options: { now?: Date; timeZone: string },
 ): { ok: true } | { ok: false; error: string; conflicts: ScheduleConflict[] } {
   if (weekday < 0 || weekday > 6) return { ok: false, error: 'Jour invalide.', conflicts: [] };
-  const timeZone = getConfig().shopTimezone;
+  const timeZone = options.timeZone;
   const now = options.now ?? new Date();
 
   if (open === null || close === null) {
     const conflicts = getScheduleConflicts(
       db,
+      shopId,
       (booking) => weekdayOfDate(formatDateInZone(booking.startAt, timeZone)) === weekday,
       now,
     );
@@ -256,7 +337,9 @@ export function setHours(
         conflicts,
       };
     }
-    db.delete(hours).where(eq(hours.weekday, weekday)).run();
+    db.delete(hours)
+      .where(and(eq(hours.shopId, shopId), eq(hours.weekday, weekday)))
+      .run();
     return { ok: true };
   }
 
@@ -270,6 +353,7 @@ export function setHours(
 
   const conflicts = getScheduleConflicts(
     db,
+    shopId,
     (booking) => {
       const localDate = formatDateInZone(booking.startAt, timeZone);
       if (weekdayOfDate(localDate) !== weekday) return false;
@@ -291,84 +375,156 @@ export function setHours(
     };
   }
 
-  db.insert(hours)
-    .values({ weekday, open, close })
-    .onConflictDoUpdate({ target: hours.weekday, set: { open, close } })
-    .run();
+  const existing = getHoursForWeekday(db, shopId, weekday);
+  if (existing) {
+    db.update(hours).set({ open, close }).where(eq(hours.id, existing.id)).run();
+  } else {
+    db.insert(hours).values({ shopId, weekday, open, close }).run();
+  }
   return { ok: true };
 }
 
-export function listClosures(db: DbExecutor, options: { fromDate?: string } = {}): Closure[] {
-  const query = db.select().from(closures).orderBy(asc(closures.date));
-  return options.fromDate ? query.where(gte(closures.date, options.fromDate)).all() : query.all();
+export function listBlockedTimes(
+  db: DbExecutor,
+  shopId: number,
+  options: { fromIso?: string } = {},
+): BlockedTime[] {
+  const conditions = [eq(blockedTimes.shopId, shopId)];
+  if (options.fromIso) conditions.push(gte(blockedTimes.endAt, options.fromIso));
+  return db
+    .select()
+    .from(blockedTimes)
+    .where(and(...conditions))
+    .orderBy(asc(blockedTimes.startAt))
+    .all();
 }
 
-export function addClosure(
+export function getBlockedOverlap(
   db: DbExecutor,
-  date: string,
-  note: string,
-  options: { now?: Date } = {},
-): { ok: true; closure: Closure } | { ok: false; error: string; conflicts: ScheduleConflict[] } {
-  if (!isValidDate(date)) return { ok: false, error: 'Date invalide.', conflicts: [] };
-  const exists = db.select().from(closures).where(eq(closures.date, date)).get();
-  if (exists) return { ok: false, error: 'Cette date est déjà fermée.', conflicts: [] };
+  shopId: number,
+  startIso: string,
+  endIso: string,
+): BlockedTime | undefined {
+  return db
+    .select()
+    .from(blockedTimes)
+    .where(
+      and(
+        eq(blockedTimes.shopId, shopId),
+        lt(blockedTimes.startAt, endIso),
+        gte(blockedTimes.endAt, startIso),
+      ),
+    )
+    .orderBy(asc(blockedTimes.startAt))
+    .get();
+}
 
-  const timeZone = getConfig().shopTimezone;
-  const now = options.now ?? new Date();
-  const dayStart = startOfDateUtc(date, timeZone);
-  const dayEnd = startOfDateUtc(addDays(date, 1), timeZone);
-  const conflicts = getScheduleConflicts(
+function conflictsWithBlocked(
+  db: DbExecutor,
+  shopId: number,
+  startIso: string,
+  endIso: string,
+  now: Date,
+): ScheduleConflict[] {
+  const startMs = new Date(startIso).getTime();
+  const endMs = new Date(endIso).getTime();
+  return getScheduleConflicts(
     db,
-    (booking) => {
-      const start = new Date(booking.startAt).getTime();
-      const end = new Date(booking.endAt).getTime();
-      return start < dayEnd && end > dayStart;
-    },
+    shopId,
+    (booking) =>
+      new Date(booking.startAt).getTime() < endMs && new Date(booking.endAt).getTime() > startMs,
     now,
+  );
+}
+
+export function addBlockedTime(
+  db: DbExecutor,
+  shopId: number,
+  input: { startAt: string; endAt: string; note: string },
+  options: { now?: Date } = {},
+):
+  | { ok: true; blockedTime: BlockedTime }
+  | { ok: false; error: string; conflicts: ScheduleConflict[] } {
+  const start = new Date(input.startAt);
+  const end = new Date(input.endAt);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+    return { ok: false, error: 'Plage invalide.', conflicts: [] };
+  }
+  const conflicts = conflictsWithBlocked(
+    db,
+    shopId,
+    start.toISOString(),
+    end.toISOString(),
+    options.now ?? new Date(),
   );
   if (conflicts.length > 0) {
     return {
       ok: false,
-      error: 'Des rendez-vous existent ce jour-là. Déplacez-les avant de fermer.',
+      error: 'Des rendez-vous existent sur cette plage. Déplacez-les avant de bloquer.',
       conflicts,
     };
   }
-
-  const closure = db
-    .insert(closures)
-    .values({ date, note: note.trim().slice(0, 200) })
+  const blockedTime = db
+    .insert(blockedTimes)
+    .values({
+      shopId,
+      startAt: start.toISOString(),
+      endAt: end.toISOString(),
+      note: input.note.trim().slice(0, 200),
+    })
     .returning()
     .get();
-  return { ok: true, closure };
+  return { ok: true, blockedTime };
 }
 
-export function removeClosure(db: DbExecutor, id: number): void {
-  db.delete(closures).where(eq(closures.id, id)).run();
+/** Blocks a whole shop-local day (day off). */
+export function addBlockedDay(
+  db: DbExecutor,
+  shopId: number,
+  date: string,
+  note: string,
+  options: { now?: Date; timeZone: string },
+):
+  | { ok: true; blockedTime: BlockedTime }
+  | { ok: false; error: string; conflicts: ScheduleConflict[] } {
+  if (!isValidDate(date)) return { ok: false, error: 'Date invalide.', conflicts: [] };
+  const startIso = new Date(startOfDateUtc(date, options.timeZone)).toISOString();
+  const endIso = new Date(startOfDateUtc(addDays(date, 1), options.timeZone)).toISOString();
+  if (getBlockedOverlap(db, shopId, startIso, endIso)) {
+    return { ok: false, error: 'Cette date est déjà fermée.', conflicts: [] };
+  }
+  return addBlockedTime(db, shopId, { startAt: startIso, endAt: endIso, note }, options);
 }
 
-export function getClosureForDate(db: DbExecutor, date: string): Closure | undefined {
-  return db.select().from(closures).where(eq(closures.date, date)).get();
-}
-
-export function getHoursForWeekday(db: DbExecutor, weekday: number): OpeningHours | undefined {
-  return db.select().from(hours).where(eq(hours.weekday, weekday)).get();
+export function removeBlockedTime(db: DbExecutor, shopId: number, id: number): void {
+  db.delete(blockedTimes)
+    .where(and(eq(blockedTimes.shopId, shopId), eq(blockedTimes.id, id)))
+    .run();
 }
 
 export function listBookingsOnWeekday(
   db: DbExecutor,
+  shopId: number,
   weekday: number,
+  timeZone: string,
   now: Date = new Date(),
 ): Booking[] {
-  const timeZone = getConfig().shopTimezone;
   return db
     .select()
     .from(bookings)
-    .where(and(eq(bookings.status, 'confirmed'), gte(bookings.startAt, now.toISOString())))
+    .where(
+      and(
+        eq(bookings.shopId, shopId),
+        eq(bookings.status, 'confirmed'),
+        gte(bookings.startAt, now.toISOString()),
+      ),
+    )
     .orderBy(asc(bookings.startAt))
     .all()
     .filter((booking) => weekdayOfDate(formatDateInZone(booking.startAt, timeZone)) === weekday);
 }
 
+/** Nightly retention job; intentionally spans all shops. */
 export function anonymizeOldBookings(db: DbExecutor, cutoffIso: string): number {
   const result = db
     .update(bookings)

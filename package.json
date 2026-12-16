@@ -24,7 +24,6 @@
     "qr": "tsx scripts/qr.ts",
     "backup": "tsx scripts/backup.ts",
     "backup:restore": "tsx scripts/restore-backup.ts",
-    "hash-password": "tsx scripts/hash-password.ts",
     "e2e:prepare": "tsx scripts/prepare-e2e.ts",
     "lighthouse": "node scripts/lighthouse.mjs",
     "load-smoke": "tsx scripts/load-smoke.ts",
@@ -33,6 +32,9 @@
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",
     "@fontsource-variable/noto-sans-arabic": "5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
+    "argon2": "0.45.3",
     "better-sqlite3": "13.2.0",
     "drizzle-orm": "0.45.4",
     "iron-session": "9.1.1",

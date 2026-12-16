@@ -12,6 +12,7 @@ try {
   const result = createBooking(
     db,
     {
+      shopId: 1,
       serviceId: 1,
       startAt,
       clientName: 'Client Test',
@@ -22,7 +23,6 @@ try {
       now: new Date('2026-06-15T08:00:00.000Z'),
       timeZone: 'Africa/Tunis',
       callingCode: '+216',
-      calendarEnabled: false,
     },
   );
   process.stdout.write(

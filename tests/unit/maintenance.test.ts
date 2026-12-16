@@ -4,8 +4,8 @@ import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { bookings } from '@/db/schema';
-import { ensureSeedData } from '@/domain/schedule';
+import { bookings, shops } from '@/db/schema';
+import { seedShopData } from '@/domain/schedule';
 import { openDb } from '@/lib/db';
 import {
   BACKUP_RETENTION,
@@ -29,7 +29,16 @@ function fileDb(name = 'app.db') {
   const dbPath = path.join(directory, name);
   const handle = openDb(dbPath);
   migrate(handle.db, { migrationsFolder: path.join(process.cwd(), 'drizzle') });
-  ensureSeedData(handle.db);
+  handle.db
+    .update(shops)
+    .set({
+      name: 'Salon Test',
+      timezone: 'Africa/Tunis',
+      countryCallingCode: '+216',
+      paidUntil: '9999-12-31T00:00:00.000Z',
+    })
+    .run();
+  seedShopData(handle.db, 1);
   return handle;
 }
 
@@ -42,12 +51,13 @@ function insertBooking(
   db.insert(bookings)
     .values({
       id,
+      shopId: 1,
       serviceId: 1,
       startAt,
       endAt: new Date(new Date(startAt).getTime() + 30 * 60_000).toISOString(),
       clientName,
       clientPhone: '+21612345678',
-      token: `token-${id}`,
+      cancelToken: `token-${id}`,
       createdVia: 'client',
       createdAt: new Date().toISOString(),
     })

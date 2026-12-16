@@ -1,14 +1,14 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Ltr } from '@/components/ltr';
+import { ChevronLeftIcon, ChevronRightIcon, PhoneIcon } from '@/components/ui/icons';
 import { listBookingsForDate } from '@/domain/bookings';
-import { listCalendarIssues } from '@/domain/calendar';
 import { listServices } from '@/domain/schedule';
 import { Link } from '@/i18n/navigation';
-import { getConfig } from '@/lib/config';
+import { requireBarber } from '@/lib/auth';
 import { getDb } from '@/lib/db';
-import { formatTime, toDateTimeLocal } from '@/lib/format';
+import { formatTime } from '@/lib/format';
 import { addDays, formatDateInZone, isValidDate, todayInZone } from '@/lib/time';
-import { cancelAdminBookingAction, createManualBookingAction, moveBookingAction } from './actions';
+import { cancelAdminBookingAction } from './actions';
 
 const MESSAGES = new Set(['created', 'moved', 'cancelled']);
 
@@ -17,33 +17,32 @@ type Props = {
   searchParams: Promise<{ date?: string; message?: string; error?: string }>;
 };
 
-export default async function AdminAgendaPage({ params, searchParams }: Props) {
+export default async function AdminTodayPage({ params, searchParams }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
+  const { shop } = await requireBarber();
   const t = await getTranslations('admin');
-  const config = getConfig();
   const db = getDb();
   const now = new Date();
-  const today = todayInZone(now, config.shopTimezone);
+  const today = todayInZone(now, shop.timezone);
   const query = await searchParams;
   const date = query.date && isValidDate(query.date) ? query.date : today;
-  const appLocale = locale === 'ar' ? 'ar' : 'fr';
+  const appLocale = locale.startsWith('ar') ? 'ar-TN' : 'fr';
 
-  const agenda = listBookingsForDate(db, date, config.shopTimezone, { includeCancelled: true });
-  const services = listServices(db);
-  const activeServices = services.filter((service) => service.active);
+  const agenda = listBookingsForDate(db, shop.id, date, shop.timezone, {
+    includeCancelled: true,
+  });
   const serviceNames = new Map(
-    services.map((service) => [service.id, appLocale === 'ar' ? service.nameAr : service.nameFr]),
+    listServices(db, shop.id).map((service) => [
+      service.id,
+      appLocale.startsWith('ar') ? service.nameAr : service.nameFr,
+    ]),
   );
-  const calendarFailures = listCalendarIssues(db, now);
+  const nextUp = agenda.find(
+    (booking) =>
+      booking.status === 'confirmed' && new Date(booking.startAt).getTime() >= now.getTime(),
+  );
   const message = query.message && MESSAGES.has(query.message) ? query.message : undefined;
-  const tomorrow = addDays(today, 1);
-  const tomorrowBookings = listBookingsForDate(db, tomorrow, config.shopTimezone);
-
-  const defaultStart = toDateTimeLocal(
-    new Date(now.getTime() + 15 * 60_000).toISOString(),
-    config.shopTimezone,
-  );
 
   const errorText = (code: string): string => {
     if (code === 'slot_taken') return t('slotTaken');
@@ -52,286 +51,126 @@ export default async function AdminAgendaPage({ params, searchParams }: Props) {
     return t('invalidRequest');
   };
 
-  const syncLabel = (status: string): string => {
-    if (status === 'pending') return `⟳ ${t('syncPending')}`;
-    if (status === 'synced') return `✓ ${t('syncSynced')}`;
-    if (status === 'failed') return `! ${t('syncFailed')}`;
-    if (status === 'deleted') return `– ${t('syncDeleted')}`;
-    return `– ${t('syncSkipped')}`;
-  };
-
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">{t('dashboard')}</h1>
-          <p className="mt-1 text-stone-600">
+          <h1 className="text-h2 font-semibold tracking-tight">{t('dashboard')}</h1>
+          <p className="mt-1 text-caption text-muted">
             {date === today ? `${t('today')} · ` : ''}
-            {formatDateInZone(`${date}T12:00:00.000Z`, config.shopTimezone)}
+            {formatDateInZone(`${date}T12:00:00.000Z`, shop.timezone)}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Link
             href={`/admin?date=${addDays(date, -1)}`}
             aria-label={t('previousDay')}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-stone-300 bg-white text-lg hover:bg-stone-100"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control border border-line bg-surface hover:bg-surface-2"
           >
-            <span aria-hidden="true">{appLocale === 'ar' ? '→' : '←'}</span>
+            <ChevronLeftIcon className="rtl:rotate-180" />
           </Link>
           <Link
             href={`/admin?date=${addDays(date, 1)}`}
             aria-label={t('nextDay')}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-stone-300 bg-white text-lg hover:bg-stone-100"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control border border-line bg-surface hover:bg-surface-2"
           >
-            <span aria-hidden="true">{appLocale === 'ar' ? '←' : '→'}</span>
+            <ChevronRightIcon className="rtl:rotate-180" />
           </Link>
         </div>
       </header>
 
       {message ? (
-        <p className="rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-900">
+        <p className="rounded-control border border-success bg-surface px-4 py-3 text-caption text-success">
           {message === 'created' ? t('created') : message === 'moved' ? t('moved') : t('cancelled')}
         </p>
       ) : null}
       {query.error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900"
+          className="rounded-control border border-danger bg-surface px-4 py-3 text-caption text-danger"
         >
           {errorText(query.error)}
         </p>
       ) : null}
 
-      {calendarFailures.length > 0 ? (
-        <section
-          aria-labelledby="issues-title"
-          className="rounded-card border border-amber-300 bg-amber-50 p-4"
-        >
-          <h2 id="issues-title" className="font-semibold text-amber-950">
-            {t('calendarIssues')}
-          </h2>
-          <ul className="mt-2 flex flex-col gap-1 text-sm text-amber-950">
-            {calendarFailures.map((booking) => (
-              <li key={`cal-${booking.id}`}>
-                <Ltr>{formatTime(booking.startAt, appLocale, config.shopTimezone)}</Ltr>{' '}
-                {booking.clientName} · {t('syncFailed')}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <details className="rounded-card border border-stone-200 bg-white p-2">
-        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-center rounded-full bg-brand-700 px-6 font-semibold text-white hover:bg-brand-800">
-          + {t('addWalkIn')}
-        </summary>
-        <form
-          action={createManualBookingAction.bind(null, locale)}
-          className="mt-4 flex flex-col gap-4 p-2"
-        >
-          <div className="flex flex-col gap-2">
-            <label htmlFor="walkin-service" className="font-medium">
-              {t('service')}
-            </label>
-            <select
-              id="walkin-service"
-              name="serviceId"
-              required
-              className="min-h-11 rounded-lg border border-stone-300 bg-white px-3 py-2"
-            >
-              {activeServices.map((service) => (
-                <option key={service.id} value={service.id}>
-                  {appLocale === 'ar' ? service.nameAr : service.nameFr} ({service.minutes} min)
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex flex-col gap-2">
-            <label htmlFor="walkin-datetime" className="font-medium">
-              {t('dateTime')}
-            </label>
-            <input
-              id="walkin-datetime"
-              name="startLocal"
-              type="datetime-local"
-              required
-              defaultValue={defaultStart}
-              className="min-h-11 rounded-lg border border-stone-300 bg-white px-3 py-2"
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <label htmlFor="walkin-name" className="font-medium">
-              {t('clientName')}
-            </label>
-            <input
-              id="walkin-name"
-              name="clientName"
-              required
-              minLength={2}
-              maxLength={80}
-              className="min-h-11 rounded-lg border border-stone-300 bg-white px-3 py-2"
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <label htmlFor="walkin-phone" className="font-medium">
-              {t('clientPhone')}
-            </label>
-            <input
-              id="walkin-phone"
-              name="clientPhone"
-              type="tel"
-              inputMode="tel"
-              required
-              dir="ltr"
-              className="min-h-11 rounded-lg border border-stone-300 bg-white px-3 py-2"
-            />
-          </div>
-          <button
-            type="submit"
-            className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand-700 px-6 font-semibold text-white hover:bg-brand-800"
-          >
-            {t('create')}
-          </button>
-        </form>
-      </details>
-
-      <section aria-labelledby="agenda-title">
-        <h2 id="agenda-title" className="sr-only">
-          {t('dashboard')}
-        </h2>
-        {agenda.length === 0 ? (
-          <p className="rounded-card border border-stone-200 bg-white p-6 text-stone-600">
-            {t('agendaEmpty')}
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {agenda.map((booking) => {
-              const cancelled = booking.status === 'cancelled';
-              return (
-                <li
-                  key={booking.id}
-                  data-testid="agenda-item"
-                  className={`rounded-card border p-4 ${
-                    cancelled ? 'border-stone-200 bg-stone-100' : 'border-stone-200 bg-white'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-lg font-semibold">
-                        <Ltr>
-                          {formatTime(booking.startAt, appLocale, config.shopTimezone)} –{' '}
-                          {formatTime(booking.endAt, appLocale, config.shopTimezone)}
-                        </Ltr>
-                      </p>
-                      <p className={cancelled ? 'line-through' : ''}>{booking.clientName}</p>
-                      <a
-                        href={`tel:${booking.clientPhone}`}
-                        className="inline-flex min-h-9 items-center text-sm text-stone-600 underline-offset-4 hover:underline"
-                      >
-                        <Ltr>{booking.clientPhone}</Ltr>
-                      </a>
-                      <p className="text-sm text-stone-600">
-                        {serviceNames.get(booking.serviceId)}
-                      </p>
-                    </div>
-                    <div className="flex flex-col items-end gap-1 text-xs">
-                      <span className="rounded-full border border-stone-300 bg-stone-50 px-2 py-1">
-                        {booking.createdVia === 'client' ? t('viaClient') : t('viaBarber')}
-                      </span>
-                      <span className="rounded-full border border-stone-300 bg-stone-50 px-2 py-1">
-                        {cancelled ? `✕ ${t('statusCancelled')}` : `✓ ${t('statusConfirmed')}`}
-                      </span>
-                      <span className="rounded-full border border-stone-300 bg-stone-50 px-2 py-1">
-                        {syncLabel(booking.syncStatus)}
-                      </span>
-                    </div>
+      {agenda.length === 0 ? (
+        <p className="rounded-card border border-line bg-surface p-6 text-muted">
+          {t('agendaEmpty')}
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {agenda.map((booking) => {
+            const cancelled = booking.status === 'cancelled';
+            return (
+              <li
+                key={booking.id}
+                data-testid="agenda-item"
+                className={`rounded-card border p-4 ${
+                  cancelled
+                    ? 'border-line bg-surface-2'
+                    : booking.id === nextUp?.id
+                      ? 'border-accent-strong bg-accent-soft'
+                      : 'border-line bg-surface'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="tabular text-lead font-semibold">
+                      <Ltr>
+                        {formatTime(booking.startAt, appLocale, shop.timezone)} –{' '}
+                        {formatTime(booking.endAt, appLocale, shop.timezone)}
+                      </Ltr>
+                    </p>
+                    <p className={cancelled ? 'line-through' : ''}>{booking.clientName}</p>
+                    <a
+                      href={`tel:${booking.clientPhone}`}
+                      className="inline-flex min-h-9 items-center gap-1 text-caption text-muted underline-offset-4 hover:text-ink hover:underline"
+                    >
+                      <PhoneIcon className="size-4" />
+                      <Ltr>{booking.clientPhone}</Ltr>
+                    </a>
+                    <p className="text-caption text-muted">{serviceNames.get(booking.serviceId)}</p>
                   </div>
-
-                  {!cancelled ? (
-                    <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                      <details className="flex-1 rounded-lg border border-stone-200">
-                        <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-medium">
-                          {t('move')}
-                        </summary>
-                        <form
-                          action={moveBookingAction.bind(null, locale)}
-                          className="flex flex-col gap-2 border-t border-stone-200 p-3"
-                        >
-                          <input type="hidden" name="bookingId" value={booking.id} />
-                          <label htmlFor={`move-${booking.id}`} className="text-sm font-medium">
-                            {t('newDateTime')}
-                          </label>
-                          <input
-                            id={`move-${booking.id}`}
-                            name="startLocal"
-                            type="datetime-local"
-                            required
-                            defaultValue={toDateTimeLocal(booking.startAt, config.shopTimezone)}
-                            className="min-h-11 rounded-lg border border-stone-300 bg-white px-3 py-2"
-                          />
-                          <button
-                            type="submit"
-                            className="inline-flex min-h-11 items-center justify-center rounded-full bg-stone-900 px-4 text-sm font-semibold text-white hover:bg-stone-800"
-                          >
-                            {t('moveSubmit')}
-                          </button>
-                        </form>
-                      </details>
-                      <details className="flex-1 rounded-lg border border-stone-200">
-                        <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-medium text-red-800">
-                          {t('cancelBooking')}
-                        </summary>
-                        <form
-                          action={cancelAdminBookingAction.bind(null, locale)}
-                          className="flex flex-col gap-2 border-t border-stone-200 p-3"
-                        >
-                          <input type="hidden" name="token" value={booking.token} />
-                          <input type="hidden" name="date" value={date} />
-                          <p className="text-sm">{t('confirmCancel')}</p>
-                          <button
-                            type="submit"
-                            className="inline-flex min-h-11 items-center justify-center rounded-full bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800"
-                          >
-                            {t('confirmCancel')}
-                          </button>
-                        </form>
-                      </details>
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      {tomorrowBookings.length > 0 ? (
-        <section
-          aria-labelledby="tomorrow-title"
-          className="rounded-card border border-stone-200 bg-white p-4"
-        >
-          <h2 id="tomorrow-title" className="font-semibold">
-            {t('tomorrow')}
-          </h2>
-          <ul className="mt-3 flex flex-col gap-2">
-            {tomorrowBookings.map((booking) => (
-              <li key={booking.id} className="flex items-center justify-between gap-3 text-sm">
-                <span>
-                  <Ltr>{formatTime(booking.startAt, appLocale, config.shopTimezone)}</Ltr>{' '}
-                  {booking.clientName}
-                </span>
-                <a
-                  href={`tel:${booking.clientPhone}`}
-                  data-testid="call-client"
-                  className="inline-flex min-h-11 items-center rounded-full border border-stone-300 px-4 font-medium hover:bg-stone-100"
-                >
-                  {t('callClient')}
-                </a>
+                  <div className="flex flex-col items-end gap-1 text-[11px]">
+                    {booking.id === nextUp?.id ? (
+                      <span className="rounded-chip border border-accent-strong bg-surface px-2 py-1 font-semibold">
+                        {t('nextUp')}
+                      </span>
+                    ) : null}
+                    <span className="rounded-chip border border-line bg-bg px-2 py-1">
+                      {booking.createdVia === 'client' ? t('viaClient') : t('viaBarber')}
+                    </span>
+                    <span className="rounded-chip border border-line bg-bg px-2 py-1">
+                      {cancelled ? t('statusCancelled') : t('statusConfirmed')}
+                    </span>
+                  </div>
+                </div>
+                {!cancelled ? (
+                  <details className="mt-3 rounded-control border border-line">
+                    <summary className="flex min-h-11 cursor-pointer items-center px-3 text-caption font-medium text-danger">
+                      {t('cancelBooking')}
+                    </summary>
+                    <form
+                      action={cancelAdminBookingAction.bind(null, locale)}
+                      className="flex flex-col gap-2 border-t border-line p-3"
+                    >
+                      <input type="hidden" name="cancelToken" value={booking.cancelToken} />
+                      <input type="hidden" name="date" value={date} />
+                      <p className="text-caption">{t('confirmCancel')}</p>
+                      <button
+                        type="submit"
+                        className="inline-flex min-h-11 items-center justify-center rounded-control bg-danger px-4 text-caption font-semibold text-on-danger hover:opacity-90"
+                      >
+                        {t('confirmCancel')}
+                      </button>
+                    </form>
+                  </details>
+                ) : null}
               </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

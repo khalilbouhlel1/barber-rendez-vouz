@@ -1,17 +1,16 @@
 # Barber Booking
 
-A one-chair barber booking app. Clients scan a QR code, book a haircut in French or Arabic
-(RTL), and receive a confirmation with a cancel link and an `.ics` download. The barber manages the
-agenda, walk-ins, services, opening hours and days off from a protected mobile dashboard, calls
-clients from the day's list, and has every booking mirrored into his Google Calendar.
+A multi-shop barber booking app. Clients scan a shop's QR code, book a haircut in French or
+Tunisian Arabic, and receive a confirmation with a cancel link. The barber manages the agenda,
+walk-ins, services and opening hours from a protected mobile dashboard and calls clients from the
+day's list. The database is the single source of truth; there are no external notifications.
 
 ## Stack
 
 - Node.js 26 LTS target (`engines` also allows Node 24 for local development), Next.js 16 App
   Router, React 19, TypeScript 7
 - SQLite via `better-sqlite3` + Drizzle ORM, Tailwind CSS 4, `next-intl` (fr/ar)
-- `iron-session` sealed cookie, scrypt password hashing (`node:crypto`)
-- Google Calendar v3 through plain `fetch` (no vendor SDKs)
+- `iron-session` sealed cookie, Argon2id password hashing (`argon2`)
 - Vitest, Playwright + axe, Biome, Lighthouse
 
 Pinned versions and the architecture are in [PROJECT_MAP.md](./PROJECT_MAP.md).
@@ -21,7 +20,6 @@ Pinned versions and the architecture are in [PROJECT_MAP.md](./PROJECT_MAP.md).
 ```bash
 npm ci
 cp .env.example .env.local   # then fill the values below
-npm run hash-password -- "a-strong-password"   # put the output in ADMIN_PASSWORD_HASH
 npm run dev
 # or a fast production-like preview (recommended once you are done editing):
 npm run preview
@@ -48,34 +46,19 @@ npx playwright install chromium   # once, unless a system Chrome is present
 | `SHOP_TIMEZONE` | yes | IANA zone, e.g. `Africa/Tunis` |
 | `SHOP_COUNTRY_CALLING_CODE` | yes | Default country code for phone input, e.g. `+216` |
 | `SHOP_PHONE` | recommended | Barber's phone, shown when online cancellation is too late |
-| `SHOP_NAME` | yes | Shop name in the UI and WhatsApp message |
-| `ADMIN_PASSWORD_HASH` | yes | `scrypt:<salt>:<hash>` from `npm run hash-password` |
+| `SHOP_NAME` | seed | Default shop name used when the shop is first created |
+| `SHOP_SLUG` | seed | Default shop slug (derived from `SHOP_NAME` when empty) |
+| `INITIAL_ADMIN_EMAIL` / `INITIAL_ADMIN_PASSWORD` | seed | First barber login, created only when no users exist |
+| `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | optional | Platform account that edits `paid_until` |
 | `SESSION_SECRET` | yes | 32+ random characters for the sealed cookie |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | for Calendar | Service-account JSON as one line |
-| `GOOGLE_CALENDAR_ID` | for Calendar | Calendar shared with the service account |
 | `LOG_LEVEL` | no | `error`, `warn` or `info` |
 
 Secrets are read from the environment only. `.env*` files except `.env.example` are gitignored.
 
-## Google Calendar
-
-1. In Google Cloud, create a project, enable the **Google Calendar API**, create a **service
-   account** and download a JSON key.
-2. Put the JSON (one line) in `GOOGLE_SERVICE_ACCOUNT_JSON` and keep the key file offline.
-3. In Google Calendar, open the barber calendar → **Settings and sharing** → **Share with specific
-   people** → add the service account email (`client_email` in the JSON) with **Make changes to
-   events**.
-4. Set `GOOGLE_CALENDAR_ID` (the calendar's ID from its settings; the barber's email works for the
-   primary calendar).
-
-Without these variables, bookings still work and the calendar column shows "non configuré".
-Calendar failures are retried with exponential backoff and listed on the dashboard.
-
 ## Barber usage
 
-- Log in at `/fr/admin` (or `/ar/admin`) with the password whose hash is in `ADMIN_PASSWORD_HASH`.
-- **Agenda**: today's bookings, a large "add client" form for walk-ins, move and cancel with a
-  confirmation step, calendar failures, and tomorrow's call list (tap to call the client).
+- Log in at `/fr/admin` (or `/ar-TN/admin`) with the seeded barber email and password.
+- **Agenda**: today's bookings, walk-ins from the Add tab, and tomorrow's call list (tap to call).
 - **Prestations**: add, edit, activate or delete haircut types.
 - **Horaires**: opening hours per weekday, days off. A change that would strand bookings is
   refused and the conflicting bookings are listed; nothing is cancelled automatically.
@@ -91,10 +74,14 @@ Calendar failures are retried with exponential backoff and listed on the dashboa
 4. Copy `deploy/Caddyfile` to `/etc/caddy/Caddyfile`, set `DOMAIN`, then
    `systemctl reload caddy`. Caddy handles HTTPS automatically.
 5. Deploy updates with `deploy/deploy.sh` (build + restart). `SIGTERM` stops workers gracefully.
-6. Generate the QR code with `npm run qr` (writes `public/qr/booking.svg` and `.png` from
-   `PUBLIC_BASE_URL`).
+6. Generate the QR code with `npm run qr` (writes `public/qr/booking.svg` and `.png` for
+   `PUBLIC_BASE_URL/b/<SHOP_SLUG>`).
 
 `GET /api/health` returns 200 when the database is reachable, without any personal data.
+
+Billing is manual: a super-admin sets each shop's `paid_until` date at `/<locale>/platform`.
+When it expires, clients can no longer create bookings for that shop (a neutral unavailable
+message is shown); the barber keeps seeing existing bookings and can still add walk-ins.
 
 ## Backup and restore
 
@@ -121,11 +108,9 @@ months are anonymized automatically while keeping counts.
 
 ## Tests and quality
 
-- `npm run test` / `npm run test:coverage`: domain rules, DST days, G1 two-process race, calendar
-  mocks, backup/restore.
-- `npm run test:e2e`: Playwright on 360px and desktop viewports, fr and ar, with axe checks.
-- Live Google Calendar smoke test runs only when `GOOGLE_SERVICE_ACCOUNT_JSON` and
-  `GOOGLE_CALENDAR_ID` are present.
+- `npm run test` / `npm run test:coverage`: domain rules, DST days, G1 two-process race,
+  backup/restore.
+- `npm run test:e2e`: Playwright on 360px and desktop viewports, fr and ar-TN, with axe checks.
 - `npm run load-smoke -- http://localhost:3000 100 10`: concurrent smoke against a running server.
-- `npm run lighthouse -- http://localhost:3000/fr/book`: mobile Lighthouse, fails below
+- `npm run lighthouse -- http://localhost:3000/fr/b/<slug>`: mobile Lighthouse, fails below
   performance 90 or accessibility 100.

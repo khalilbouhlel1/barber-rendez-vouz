@@ -15,6 +15,13 @@
       "when": 1797343788063,
       "tag": "0001_abnormal_bulldozer",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797431936155,
+      "tag": "0002_multi_tenant",
+      "breakpoints": true
     }
   ]
 }

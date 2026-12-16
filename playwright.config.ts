@@ -55,8 +55,11 @@ export default defineConfig({
       SHOP_COUNTRY_CALLING_CODE: '+216',
       SHOP_PHONE: '+21612345678',
       SHOP_NAME: 'Salon E2E',
-      ADMIN_PASSWORD_HASH:
-        'scrypt:gS311xvwZthDio44KABWdw==:JBPvTyBWrUnSjByb/2gbDls2HmrrNRHgswv8Cm+KGSPb67qTSPy/UvuVJTt8H5J4S/ylZ2UwG+G2PLtYslQjLA==',
+      SHOP_SLUG: 'barber',
+      INITIAL_ADMIN_EMAIL: 'barber@e2e.test',
+      INITIAL_ADMIN_PASSWORD: 'e2e-pass',
+      SUPER_ADMIN_EMAIL: 'root@e2e.test',
+      SUPER_ADMIN_PASSWORD: 'root-pass-123',
       SESSION_SECRET: 'e2e-session-secret-at-least-32-characters-long',
       LOG_LEVEL: 'error',
     },

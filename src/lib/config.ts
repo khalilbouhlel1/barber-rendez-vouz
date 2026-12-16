@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 export const E164 = /^\+[1-9]\d{7,14}$/;
-export const SCRYPT_HASH = /^scrypt:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/;
 
 function isValidTimeZone(timeZone: string): boolean {
   try {
@@ -12,20 +11,28 @@ function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
-function isServiceAccountJson(value: string): boolean {
-  try {
-    const parsed = JSON.parse(value) as { client_email?: unknown; private_key?: unknown };
-    return typeof parsed.client_email === 'string' && typeof parsed.private_key === 'string';
-  } catch {
-    return false;
-  }
+export function slugify(value: string): string {
+  const slug = value
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug || 'barber';
 }
+
+const emailField = z.email('must be a valid email address');
+const passwordField = z.string().min(8, 'must be at least 8 characters');
 
 const baseSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_PATH: z.string().min(1).default('.data/barber.db'),
   BACKUP_DIR: z.string().min(1).default('backups'),
   PUBLIC_BASE_URL: z.url().default('http://localhost:3000'),
+  SHOP_SLUG: z
+    .string()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'SHOP_SLUG must be lowercase words joined by hyphens')
+    .optional(),
   SHOP_TIMEZONE: z
     .string()
     .default('Africa/Tunis')
@@ -36,38 +43,35 @@ const baseSchema = z.object({
     .default('+216'),
   SHOP_PHONE: z.string().regex(E164, 'SHOP_PHONE must be E.164, e.g. +21612345678').optional(),
   SHOP_NAME: z.string().min(1).default('Barber'),
-  ADMIN_PASSWORD_HASH: z
-    .string()
-    .regex(SCRYPT_HASH, 'ADMIN_PASSWORD_HASH must be scrypt:<salt>:<hash>')
-    .optional(),
+  INITIAL_ADMIN_EMAIL: emailField.optional(),
+  INITIAL_ADMIN_PASSWORD: passwordField.optional(),
+  SUPER_ADMIN_EMAIL: emailField.optional(),
+  SUPER_ADMIN_PASSWORD: passwordField.optional(),
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters').optional(),
-  GOOGLE_SERVICE_ACCOUNT_JSON: z
-    .string()
-    .refine(isServiceAccountJson, 'GOOGLE_SERVICE_ACCOUNT_JSON must be a service account JSON')
-    .optional(),
-  GOOGLE_CALENDAR_ID: z.string().min(1).optional(),
+  SHOW_DESIGN: z.string().optional(),
   LOG_LEVEL: z.enum(['error', 'warn', 'info']).default('info'),
 });
 
 const bootSchema = baseSchema.extend({
-  ADMIN_PASSWORD_HASH: z
-    .string()
-    .regex(SCRYPT_HASH, 'ADMIN_PASSWORD_HASH must be scrypt:<salt>:<hash>'),
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
 });
+
+export type SeedAdmin = { email: string; password: string };
 
 export type Config = {
   nodeEnv: 'development' | 'test' | 'production';
   databasePath: string;
   backupDir: string;
   publicBaseUrl: string;
+  shopSlug: string;
   shopTimezone: string;
   shopCountryCallingCode: string;
   shopPhone: string | null;
   shopName: string;
-  adminPasswordHash: string | null;
+  initialAdmin: SeedAdmin | null;
+  superAdmin: SeedAdmin | null;
   sessionSecret: string | null;
-  google: { serviceAccountJson: string; calendarId: string } | null;
+  showDesign: boolean;
   logLevel: 'error' | 'warn' | 'info';
 };
 
@@ -77,36 +81,38 @@ function formatIssues(error: z.ZodError): string {
     .join('; ');
 }
 
+function pair(
+  email: string | undefined,
+  password: string | undefined,
+  names: [string, string],
+): SeedAdmin | null {
+  if (Boolean(email) !== Boolean(password)) {
+    throw new Error(`Config error: ${names[0]} and ${names[1]} must be set together`);
+  }
+  return email && password ? { email: email.toLowerCase(), password } : null;
+}
+
 function toConfig(data: z.infer<typeof baseSchema>): Config {
-  let google: Config['google'] = null;
-  if (data.GOOGLE_SERVICE_ACCOUNT_JSON && data.GOOGLE_CALENDAR_ID) {
-    google = {
-      serviceAccountJson: data.GOOGLE_SERVICE_ACCOUNT_JSON,
-      calendarId: data.GOOGLE_CALENDAR_ID,
-    };
-  }
-
-  if (
-    (data.GOOGLE_SERVICE_ACCOUNT_JSON && !data.GOOGLE_CALENDAR_ID) ||
-    (!data.GOOGLE_SERVICE_ACCOUNT_JSON && data.GOOGLE_CALENDAR_ID)
-  ) {
-    throw new Error(
-      'Config error: GOOGLE_SERVICE_ACCOUNT_JSON and GOOGLE_CALENDAR_ID must be set together',
-    );
-  }
-
   return {
     nodeEnv: data.NODE_ENV,
     databasePath: data.DATABASE_PATH,
     backupDir: data.BACKUP_DIR,
     publicBaseUrl: data.PUBLIC_BASE_URL.replace(/\/$/, ''),
+    shopSlug: data.SHOP_SLUG ?? slugify(data.SHOP_NAME),
     shopTimezone: data.SHOP_TIMEZONE,
     shopCountryCallingCode: data.SHOP_COUNTRY_CALLING_CODE,
     shopPhone: data.SHOP_PHONE ?? null,
     shopName: data.SHOP_NAME,
-    adminPasswordHash: data.ADMIN_PASSWORD_HASH ?? null,
+    initialAdmin: pair(data.INITIAL_ADMIN_EMAIL, data.INITIAL_ADMIN_PASSWORD, [
+      'INITIAL_ADMIN_EMAIL',
+      'INITIAL_ADMIN_PASSWORD',
+    ]),
+    superAdmin: pair(data.SUPER_ADMIN_EMAIL, data.SUPER_ADMIN_PASSWORD, [
+      'SUPER_ADMIN_EMAIL',
+      'SUPER_ADMIN_PASSWORD',
+    ]),
     sessionSecret: data.SESSION_SECRET ?? null,
-    google,
+    showDesign: data.SHOW_DESIGN === '1',
     logLevel: data.LOG_LEVEL,
   };
 }

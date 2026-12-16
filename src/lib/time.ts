@@ -128,7 +128,7 @@ export function minutesToTime(minutes: number): string {
 }
 
 /**
- * First UTC instant that belongs to the given shop-local calendar date. Tries midnight first and
+ * First UTC instant that belongs to the given shop-local date. Tries midnight first and
  * falls back to later hours for zones where DST skips midnight. The next date's start minus this
  * one gives the real 23/24/25-hour day length.
  */

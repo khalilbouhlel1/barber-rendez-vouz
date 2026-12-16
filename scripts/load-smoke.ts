@@ -8,7 +8,8 @@ const base = (process.argv[2] ?? process.env.PUBLIC_BASE_URL ?? 'http://localhos
 );
 const total = Number(process.argv[3] ?? 100);
 const concurrency = Number(process.argv[4] ?? 10);
-const paths = ['/fr', '/ar', '/fr/book', '/ar/book', '/api/health'];
+const slug = process.env.SHOP_SLUG ?? 'barber';
+const paths = ['/fr', '/ar-TN', `/fr/b/${slug}`, `/ar-TN/b/${slug}`, '/api/health'];
 
 const latencies: number[] = [];
 const statuses = new Map<string, number>();
