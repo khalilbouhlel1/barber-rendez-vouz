@@ -276,6 +276,9 @@ Every default or choice the brief did not state, with the reason.
 52. **Migration 0002** was hand-written (Drizzle's interactive rename prompts are unavailable
     non-interactively): services/bookings are altered in place so the populated database migrates
     inside the migrator's transaction, verified by `tests/unit/migration.test.ts`.
+53. **Default working week (2026-12-16)**: Tuesday-Saturday 09:00-18:00; Monday and Sunday are
+    days off unless the barber opens them in My shop. Shop data is seeded exactly once (marker
+    setting) so deleted defaults never reappear.
 
 ## [MILESTONES]
 

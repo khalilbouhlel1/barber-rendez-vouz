@@ -54,7 +54,7 @@ function book(date = '2026-06-16', time = '11:00', phone = '+21612345678') {
 describe('schedule domain', () => {
   it('seeds services, opening hours and settings once', () => {
     expect(listServices(handle.db, 1)).toHaveLength(3);
-    expect(listHours(handle.db, 1)).toHaveLength(6);
+    expect(listHours(handle.db, 1)).toHaveLength(5);
     expect(getSettings(handle.db, 1).bufferMinutes).toBe(5);
   });
 
@@ -182,7 +182,7 @@ describe('schedule domain', () => {
     seedShopData(handle.db, 1);
     seedShopData(handle.db, 1);
     expect(listServices(handle.db, 1)).toHaveLength(3);
-    expect(listHours(handle.db, 1)).toHaveLength(6);
+    expect(listHours(handle.db, 1)).toHaveLength(5);
   });
 
   it('lists future bookings of a weekday for the conflict display', () => {

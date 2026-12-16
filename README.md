@@ -25,9 +25,10 @@ npm run dev
 npm run preview
 ```
 
-The database is created and migrated on boot (`src/instrumentation-node.ts`), with demo services,
-Monday-Saturday 09:00-19:00 hours and default business settings seeded only when empty. The home
-page is at `http://localhost:3000` and the dashboard at `/fr/admin` or `/ar/admin`.
+The database is created and migrated on boot (`src/instrumentation-node.ts`). A new shop is seeded
+once with demo services, Tuesday-Saturday 09:00-18:00 hours (Monday and Sunday off) and default
+business settings; the barber then adjusts everything in My shop. The home page is at
+`http://localhost:3000` and the dashboard at `/fr/admin` or `/ar-TN/admin`.
 
 Run everything the CI runs:
 

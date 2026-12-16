@@ -112,7 +112,7 @@ export default async function AdminHoursPage({ params, searchParams }: Props) {
                       id={`close-${weekdayValue}`}
                       name="close"
                       type="time"
-                      defaultValue={row?.close ?? '19:00'}
+                      defaultValue={row?.close ?? '18:00'}
                       className="min-h-11 rounded-lg border border-line px-2 py-1"
                     />
                   </div>

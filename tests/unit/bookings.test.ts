@@ -57,14 +57,22 @@ describe('G2: slot engine', () => {
     });
     expect(slots.length).toBeGreaterThan(0);
     expect(slots[0]?.label).toBe('09:00');
-    expect(slots.at(-1)?.label).toBe('18:30');
-    const todaySlots = getAvailableSlots(handle.db, {
+    expect(slots.at(-1)?.label).toBe('17:30');
+    const mondaySlots = getAvailableSlots(handle.db, {
       shopId: 1,
       serviceId: 1,
       date: '2026-06-15',
       now: NOW,
     });
-    expect(todaySlots[0]?.label).toBe('11:00');
+    expect(mondaySlots).toEqual([]);
+    const tuesdayMorning = new Date('2026-06-16T07:00:00.000Z');
+    const todaySlots = getAvailableSlots(handle.db, {
+      shopId: 1,
+      serviceId: 1,
+      date: '2026-06-16',
+      now: tuesdayMorning,
+    });
+    expect(todaySlots[0]?.label).toBe('10:00');
     for (const slot of slots) {
       expect(new Date(slot.startAt).getTime()).toBeGreaterThanOrEqual(
         NOW.getTime() + 2 * 3_600_000,
@@ -126,7 +134,7 @@ describe('G2: slot engine', () => {
       date: '2026-06-16',
       now: NOW,
     });
-    expect(slots.at(-1)?.label).toBe('18:15');
+    expect(slots.at(-1)?.label).toBe('17:15');
   });
 
   it('skips nonexistent wall times on the spring-forward day', () => {

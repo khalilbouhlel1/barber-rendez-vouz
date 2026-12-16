@@ -141,8 +141,10 @@ export function seedShopData(db: DbExecutor, shopId: number): void {
 
   const hourCount = db.select().from(hours).where(eq(hours.shopId, shopId)).all().length;
   if (hourCount === 0) {
-    for (const weekday of [1, 2, 3, 4, 5, 6]) {
-      db.insert(hours).values({ shopId, weekday, open: '09:00', close: '19:00' }).run();
+    // Default week: Tuesday-Saturday 09:00-18:00. Monday and Sunday are days off
+    // unless the barber opens them in My shop.
+    for (const weekday of [2, 3, 4, 5, 6]) {
+      db.insert(hours).values({ shopId, weekday, open: '09:00', close: '18:00' }).run();
     }
   }
 
