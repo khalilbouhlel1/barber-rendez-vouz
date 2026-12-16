@@ -105,6 +105,15 @@ export function updateSetting(
 }
 
 export function seedShopData(db: DbExecutor, shopId: number): void {
+  // Defaults are seeded exactly once per shop. A `seeded` marker prevents the
+  // default services/hours from reappearing after the barber manages them.
+  const alreadySeeded = db
+    .select()
+    .from(settings)
+    .where(and(eq(settings.shopId, shopId), eq(settings.key, 'seeded')))
+    .get();
+  if (alreadySeeded) return;
+
   const serviceCount = db.select().from(services).where(eq(services.shopId, shopId)).all().length;
   if (serviceCount === 0) {
     db.insert(services)
@@ -149,6 +158,8 @@ export function seedShopData(db: DbExecutor, shopId: number): void {
         .run();
     }
   }
+
+  db.insert(settings).values({ shopId, key: 'seeded', value: '1' }).run();
 }
 
 export function listServices(

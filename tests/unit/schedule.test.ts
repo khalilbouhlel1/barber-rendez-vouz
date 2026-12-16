@@ -171,6 +171,13 @@ describe('schedule domain', () => {
     expect(getSettings(handle.db, 1).bufferMinutes).toBe(7);
   });
 
+  it('does not reseed services after the barber removes them all', () => {
+    seedShopData(handle.db, 1);
+    handle.sqlite.prepare('delete from services where shop_id = 1').run();
+    seedShopData(handle.db, 1);
+    expect(listServices(handle.db, 1)).toHaveLength(0);
+  });
+
   it('does not duplicate seed data when run twice', () => {
     seedShopData(handle.db, 1);
     seedShopData(handle.db, 1);
