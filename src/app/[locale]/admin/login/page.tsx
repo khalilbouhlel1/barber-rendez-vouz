@@ -1,9 +1,7 @@
-import { redirect } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { buttonStyles } from '@/components/ui/button';
 import { inputStyles } from '@/components/ui/field';
 import { DateIcon, LockIcon } from '@/components/ui/icons';
-import { isAdminLoggedIn } from '@/lib/auth';
 import { loginAction } from './actions';
 
 type Props = {
@@ -14,7 +12,8 @@ type Props = {
 export default async function LoginPage({ params, searchParams }: Props) {
   const { locale } = await params;
   setRequestLocale(locale);
-  if (await isAdminLoggedIn()) redirect(`/${locale}/admin`);
+  // Always show the form: a signed-in barber must be able to switch to the
+  // super-admin account (and vice versa) without clearing cookies first.
   const t = await getTranslations('admin');
   const { error } = await searchParams;
 

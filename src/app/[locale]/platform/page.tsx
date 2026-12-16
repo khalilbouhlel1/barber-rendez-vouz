@@ -5,7 +5,7 @@ import { inputStyles } from '@/components/ui/field';
 import { isShopPaid, listShops } from '@/domain/shops';
 import { requireSuperAdmin } from '@/lib/auth';
 import { getDb } from '@/lib/db';
-import { createShopAction, savePaidUntilAction } from './actions';
+import { createShopAction, logoutPlatformAction, savePaidUntilAction } from './actions';
 
 type Props = {
   params: Promise<{ locale: string }>;
@@ -143,6 +143,12 @@ export default async function PlatformPage({ params, searchParams }: Props) {
           </button>
         </form>
       </section>
+
+      <form action={logoutPlatformAction.bind(null, locale)}>
+        <button type="submit" className={buttonStyles('ghost')}>
+          {t('signOut')}
+        </button>
+      </form>
     </div>
   );
 }

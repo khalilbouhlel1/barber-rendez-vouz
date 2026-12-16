@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { createShopWithOwner, getShopById, updatePaidUntil } from '@/domain/shops';
-import { requireSuperAdmin } from '@/lib/auth';
+import { logout, requireSuperAdmin } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { logger } from '@/lib/log';
 import { addDays, startOfDateUtc } from '@/lib/time';
@@ -14,6 +14,11 @@ function platformUrl(locale: string, params: Record<string, string | undefined>)
   }
   const suffix = query.toString();
   return `/${locale}/platform${suffix ? `?${suffix}` : ''}`;
+}
+
+export async function logoutPlatformAction(locale: string): Promise<void> {
+  await logout();
+  redirect(`/${locale}/admin/login`);
 }
 
 export async function savePaidUntilAction(locale: string, formData: FormData): Promise<void> {
