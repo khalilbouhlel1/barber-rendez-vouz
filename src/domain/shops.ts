@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { Shop } from '@/db/schema';
-import { shops, users } from '@/db/schema';
+import { blockedTimes, bookings, hours, services, settings, shops, users } from '@/db/schema';
 import type { Config } from '@/lib/config';
 import type { Db, DbExecutor } from '@/lib/db';
 import { logger } from '@/lib/log';
@@ -28,6 +28,77 @@ export function isShopPaid(shop: Shop, now: Date = new Date()): boolean {
 
 export function updatePaidUntil(db: DbExecutor, shopId: number, paidUntil: string | null): void {
   db.update(shops).set({ paidUntil }).where(eq(shops.id, shopId)).run();
+}
+
+export type UpdateShopInput = {
+  slug: string;
+  name: string;
+  timezone: string;
+  countryCallingCode: string;
+  phone: string | null;
+  paidUntil: string | null;
+};
+
+function isValidTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function updateShop(
+  db: DbExecutor,
+  shopId: number,
+  input: UpdateShopInput,
+): { ok: true; shop: Shop } | { ok: false; error: string } {
+  const shop = getShopById(db, shopId);
+  if (!shop) return { ok: false, error: 'Salon introuvable.' };
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug)) {
+    return { ok: false, error: 'Slug invalide.' };
+  }
+  if (input.name.trim().length < 2) return { ok: false, error: 'Nom invalide.' };
+  if (!isValidTimeZone(input.timezone)) return { ok: false, error: 'Fuseau horaire invalide.' };
+  if (!/^\+\d{1,4}$/.test(input.countryCallingCode)) {
+    return { ok: false, error: 'Indicatif invalide.' };
+  }
+  if (input.phone !== null && !/^\+[1-9]\d{7,14}$/.test(input.phone)) {
+    return { ok: false, error: 'Téléphone invalide.' };
+  }
+  const slugOwner = getShopBySlug(db, input.slug);
+  if (slugOwner && slugOwner.id !== shopId) {
+    return { ok: false, error: 'Ce slug est déjà utilisé.' };
+  }
+  const updated = db
+    .update(shops)
+    .set({
+      slug: input.slug,
+      name: input.name.trim(),
+      timezone: input.timezone,
+      countryCallingCode: input.countryCallingCode,
+      phone: input.phone,
+      paidUntil: input.paidUntil,
+    })
+    .where(eq(shops.id, shopId))
+    .returning()
+    .get();
+  return { ok: true, shop: updated };
+}
+
+/** Deletes a shop and every tenant row it owns. Returns false when the shop does not exist. */
+export function deleteShop(db: Db, shopId: number): boolean {
+  if (!getShopById(db, shopId)) return false;
+  db.transaction((tx) => {
+    tx.delete(bookings).where(eq(bookings.shopId, shopId)).run();
+    tx.delete(blockedTimes).where(eq(blockedTimes.shopId, shopId)).run();
+    tx.delete(hours).where(eq(hours.shopId, shopId)).run();
+    tx.delete(settings).where(eq(settings.shopId, shopId)).run();
+    tx.delete(services).where(eq(services.shopId, shopId)).run();
+    tx.delete(users).where(eq(users.shopId, shopId)).run();
+    tx.delete(shops).where(eq(shops.id, shopId)).run();
+  });
+  return true;
 }
 
 export type CreateShopInput = {

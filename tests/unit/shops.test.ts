@@ -14,12 +14,14 @@ import {
 import { addBlockedTime, listServices } from '@/domain/schedule';
 import {
   createShopWithOwner,
+  deleteShop,
   ensureBootstrap,
   getShopById,
   getShopBySlug,
   isShopPaid,
   listShops,
   updatePaidUntil,
+  updateShop,
 } from '@/domain/shops';
 import { loadConfig } from '@/lib/config';
 import { openDb } from '@/lib/db';
@@ -216,6 +218,73 @@ describe('multi-tenancy', () => {
     expect(isShopPaid(shop2, NOW)).toBe(true);
     updatePaidUntil(handle.db, shop2Id, '2020-01-01T00:00:00.000Z');
     expect(isShopPaid(getShopById(handle.db, shop2Id) ?? shop2, NOW)).toBe(false);
+  });
+
+  it('updates a shop and rejects slug conflicts and bad fields', () => {
+    const updated = updateShop(handle.db, shop2Id, {
+      slug: 'renamed-shop',
+      name: 'Renamed Shop',
+      timezone: 'Europe/Paris',
+      countryCallingCode: '+33',
+      phone: '+33612345678',
+      paidUntil: '2027-01-01T00:00:00.000Z',
+    });
+    expect(updated.ok).toBe(true);
+    if (updated.ok) {
+      expect(updated.shop.slug).toBe('renamed-shop');
+      expect(updated.shop.timezone).toBe('Europe/Paris');
+    }
+    expect(
+      updateShop(handle.db, shop2Id, {
+        slug: 'barber',
+        name: 'Renamed Shop',
+        timezone: 'Europe/Paris',
+        countryCallingCode: '+33',
+        phone: null,
+        paidUntil: null,
+      }),
+    ).toMatchObject({ ok: false });
+    expect(
+      updateShop(handle.db, shop2Id, {
+        slug: 'renamed-shop',
+        name: 'Renamed Shop',
+        timezone: 'Mars/Olympus',
+        countryCallingCode: '+33',
+        phone: null,
+        paidUntil: null,
+      }),
+    ).toMatchObject({ ok: false });
+    expect(
+      updateShop(handle.db, shop2Id, {
+        slug: 'renamed-shop',
+        name: 'Renamed Shop',
+        timezone: 'Europe/Paris',
+        countryCallingCode: '+33',
+        phone: 'not-a-phone',
+        paidUntil: null,
+      }),
+    ).toMatchObject({ ok: false });
+    expect(
+      updateShop(handle.db, 9999, {
+        slug: 'ghost',
+        name: 'Ghost',
+        timezone: 'Europe/Paris',
+        countryCallingCode: '+33',
+        phone: null,
+        paidUntil: null,
+      }),
+    ).toMatchObject({ ok: false });
+  });
+
+  it('deletes a shop with all of its tenant data and leaves others intact', () => {
+    const created = book(shop2Id, '2026-06-16T10:00:00.000Z');
+    if (!created.ok) throw new Error(created.error);
+    expect(deleteShop(handle.db, shop2Id)).toBe(true);
+    expect(getShopById(handle.db, shop2Id)).toBeUndefined();
+    expect(listServices(handle.db, shop2Id)).toHaveLength(0);
+    expect(listUpcomingBookings(handle.db, shop2Id, NOW)).toHaveLength(0);
+    expect(getShopById(handle.db, 1)).toBeDefined();
+    expect(deleteShop(handle.db, shop2Id)).toBe(false);
   });
 
   it('rejects invalid or duplicate shop creation', async () => {

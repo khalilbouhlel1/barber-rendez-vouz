@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { createShopWithOwner, getShopById, updatePaidUntil } from '@/domain/shops';
+import { createShopWithOwner, deleteShop, getShopById, updateShop } from '@/domain/shops';
 import { logout, requireSuperAdmin } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { logger } from '@/lib/log';
@@ -21,26 +21,57 @@ export async function logoutPlatformAction(locale: string): Promise<void> {
   redirect(`/${locale}/admin/login`);
 }
 
-export async function savePaidUntilAction(locale: string, formData: FormData): Promise<void> {
+export async function updateShopAction(locale: string, formData: FormData): Promise<void> {
   await requireSuperAdmin();
   const shopId = Number(formData.get('shopId'));
   const clear = formData.get('clear') === '1';
-  const date = String(formData.get('paidUntilDate') ?? '');
+  const date = String(formData.get('paidUntilDate') ?? '').trim();
   const db = getDb();
   const shop = Number.isInteger(shopId) ? getShopById(db, shopId) : undefined;
   if (!shop) redirect(platformUrl(locale, { error: 'invalid' }));
 
-  let paidUntil: string | null = null;
-  if (!clear) {
+  const timezone = String(formData.get('timezone') ?? shop.timezone).trim() || shop.timezone;
+  let paidUntil: string | null = shop.paidUntil;
+  if (clear) {
+    paidUntil = null;
+  } else if (date) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       redirect(platformUrl(locale, { error: 'invalid' }));
     }
-    const endExclusive = startOfDateUtc(addDays(date, 1), shop.timezone);
-    paidUntil = new Date(endExclusive - 1).toISOString();
+    paidUntil = new Date(startOfDateUtc(addDays(date, 1), timezone) - 1).toISOString();
   }
-  updatePaidUntil(db, shop.id, paidUntil);
-  logger.info({ shopId: shop.id, paidUntil }, 'shop paid_until updated');
+
+  const result = updateShop(db, shop.id, {
+    slug: String(formData.get('slug') ?? shop.slug)
+      .trim()
+      .toLowerCase(),
+    name: String(formData.get('name') ?? shop.name),
+    timezone,
+    countryCallingCode: String(formData.get('countryCallingCode') ?? shop.countryCallingCode),
+    phone: String(formData.get('phone') ?? '').trim() || null,
+    paidUntil,
+  });
+  if (!result.ok) {
+    logger.warn(
+      { shopId: shop.id, reason: result.error, action: 'shop_update' },
+      'shop update rejected',
+    );
+    redirect(platformUrl(locale, { error: 'invalid' }));
+  }
+  logger.info({ shopId: shop.id, paidUntil }, 'shop updated');
   redirect(platformUrl(locale, { message: 'saved' }));
+}
+
+export async function deleteShopAction(locale: string, formData: FormData): Promise<void> {
+  await requireSuperAdmin();
+  const shopId = Number(formData.get('shopId'));
+  const removed = Number.isInteger(shopId) ? deleteShop(getDb(), shopId) : false;
+  if (!removed) {
+    logger.warn({ shopId, action: 'shop_delete' }, 'shop delete rejected');
+    redirect(platformUrl(locale, { error: 'invalid' }));
+  }
+  logger.info({ shopId, action: 'shop_delete' }, 'shop deleted');
+  redirect(platformUrl(locale, { message: 'deleted' }));
 }
 
 export async function createShopAction(locale: string, formData: FormData): Promise<void> {

@@ -5,7 +5,12 @@ import { inputStyles } from '@/components/ui/field';
 import { isShopPaid, listShops } from '@/domain/shops';
 import { requireSuperAdmin } from '@/lib/auth';
 import { getDb } from '@/lib/db';
-import { createShopAction, logoutPlatformAction, savePaidUntilAction } from './actions';
+import {
+  createShopAction,
+  deleteShopAction,
+  logoutPlatformAction,
+  updateShopAction,
+} from './actions';
 
 type Props = {
   params: Promise<{ locale: string }>;
@@ -26,7 +31,11 @@ export default async function PlatformPage({ params, searchParams }: Props) {
 
       {query.message ? (
         <p className="rounded-control border border-success bg-surface px-4 py-3 text-caption text-success">
-          {query.message === 'created' ? t('created') : t('saved')}
+          {query.message === 'created'
+            ? t('created')
+            : query.message === 'deleted'
+              ? t('deleted')
+              : t('saved')}
         </p>
       ) : null}
       {query.error ? (
@@ -59,34 +68,93 @@ export default async function PlatformPage({ params, searchParams }: Props) {
                   <bdi dir="ltr">/b/{shop.slug}</bdi> · <Ltr>{shop.timezone}</Ltr>
                 </p>
                 <form
-                  action={savePaidUntilAction.bind(null, locale)}
-                  className="mt-3 flex flex-wrap items-end gap-2"
+                  action={updateShopAction.bind(null, locale)}
+                  className="mt-3 grid gap-3 sm:grid-cols-2"
                 >
                   <input type="hidden" name="shopId" value={shop.id} />
-                  <div className="flex flex-col gap-1">
-                    <label htmlFor={`paid-${shop.id}`} className="text-caption font-medium">
-                      {t('paidUntil')}
-                    </label>
+                  <label className="flex flex-col gap-1 text-caption font-medium">
+                    {t('name')}
+                    <input name="name" required defaultValue={shop.name} className={inputStyles} />
+                  </label>
+                  <label className="flex flex-col gap-1 text-caption font-medium">
+                    {t('slug')}
                     <input
-                      id={`paid-${shop.id}`}
+                      name="slug"
+                      required
+                      pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                      dir="ltr"
+                      defaultValue={shop.slug}
+                      className={inputStyles}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-caption font-medium">
+                    {t('timezone')}
+                    <input
+                      name="timezone"
+                      required
+                      dir="ltr"
+                      defaultValue={shop.timezone}
+                      className={inputStyles}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-caption font-medium">
+                    {t('phone')}
+                    <input
+                      name="phone"
+                      type="tel"
+                      dir="ltr"
+                      defaultValue={shop.phone ?? ''}
+                      className={inputStyles}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-caption font-medium">
+                    {t('callingCode')}
+                    <input
+                      name="countryCallingCode"
+                      required
+                      dir="ltr"
+                      defaultValue={shop.countryCallingCode}
+                      className={inputStyles}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-caption font-medium">
+                    {t('paidUntil')}
+                    <input
                       name="paidUntilDate"
                       type="date"
                       defaultValue={shop.paidUntil ? shop.paidUntil.slice(0, 10) : ''}
                       className={inputStyles}
                     />
+                  </label>
+                  <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
+                    <button type="submit" className={buttonStyles('primary')}>
+                      {t('save')}
+                    </button>
+                    <button
+                      type="submit"
+                      name="clear"
+                      value="1"
+                      className={buttonStyles('secondary')}
+                    >
+                      {t('clear')}
+                    </button>
                   </div>
-                  <button type="submit" className={buttonStyles('primary')}>
-                    {t('save')}
-                  </button>
-                  <button
-                    type="submit"
-                    name="clear"
-                    value="1"
-                    className={buttonStyles('secondary')}
-                  >
-                    {t('clear')}
-                  </button>
                 </form>
+                <details className="mt-3">
+                  <summary className="flex min-h-11 cursor-pointer items-center text-caption font-medium text-danger">
+                    {t('deleteShop')}
+                  </summary>
+                  <form
+                    action={deleteShopAction.bind(null, locale)}
+                    className="mt-2 flex flex-col gap-2 rounded-control border border-danger p-3"
+                  >
+                    <input type="hidden" name="shopId" value={shop.id} />
+                    <p className="text-caption">{t('deleteConfirm')}</p>
+                    <button type="submit" className={buttonStyles('danger')}>
+                      {t('deleteShop')}
+                    </button>
+                  </form>
+                </details>
               </li>
             );
           })}
